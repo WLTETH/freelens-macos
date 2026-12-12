@@ -7,6 +7,7 @@
  */
 
 import hideDockForLastClosedWindowInjectable from "./hide-dock-for-last-closed-window.injectable";
+import hideDockInHeadlessSidecarInjectable from "./hide-dock-in-headless-sidecar.injectable";
 import showDockForFirstOpenedWindowInjectable from "./show-dock-for-first-opened-window.injectable";
 
 import type { DiContainerForInjection } from "@ogre-tools/injectable";
@@ -14,6 +15,11 @@ import type { DiContainerForInjection } from "@ogre-tools/injectable";
 export function registerInjectables(di: DiContainerForInjection): void {
   try {
     di.register(hideDockForLastClosedWindowInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    di.register(hideDockInHeadlessSidecarInjectable);
   } catch (e) {
     /* Ignore duplicate registration */
   }

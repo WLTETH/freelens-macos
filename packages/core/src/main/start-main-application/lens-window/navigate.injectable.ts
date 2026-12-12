@@ -9,6 +9,7 @@ import { iter } from "@freelensapp/utilities";
 import { getInjectable } from "@ogre-tools/injectable";
 import clusterFramesInjectable from "../../../common/cluster-frames.injectable";
 import { IpcRendererNavigationEvents } from "../../../common/ipc/navigation-events";
+import isHeadlessSidecarInjectable from "../headless-sidecar/is-headless-sidecar.injectable";
 import getCurrentApplicationWindowInjectable from "./application-window/get-current-application-window.injectable";
 import showApplicationWindowInjectable from "./show-application-window.injectable";
 
@@ -19,8 +20,15 @@ const navigateInjectable = getInjectable({
     const getApplicationWindow = di.inject(getCurrentApplicationWindowInjectable);
     const showApplicationWindow = di.inject(showApplicationWindowInjectable);
     const clusterFrames = di.inject(clusterFramesInjectable);
+    const isHeadlessSidecar = di.inject(isHeadlessSidecarInjectable);
 
     return async (url: string, frameId?: number) => {
+      // The headless sidecar has no window to navigate. The native app
+      // handles navigation.
+      if (isHeadlessSidecar) {
+        return;
+      }
+
       await showApplicationWindow();
 
       const applicationWindow = getApplicationWindow();

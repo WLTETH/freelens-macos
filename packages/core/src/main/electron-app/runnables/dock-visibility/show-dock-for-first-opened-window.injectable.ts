@@ -5,6 +5,7 @@
  */
 
 import { getInjectable } from "@ogre-tools/injectable";
+import isHeadlessSidecarInjectable from "../../../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
 import { afterWindowIsOpenedInjectionToken } from "../../../start-main-application/runnable-tokens/phases";
 import electronAppInjectable from "../../electron-app.injectable";
 
@@ -13,6 +14,10 @@ const showDockForFirstOpenedWindowInjectable = getInjectable({
 
   instantiate: (di) => ({
     run: () => {
+      if (di.inject(isHeadlessSidecarInjectable)) {
+        return;
+      }
+
       const app = di.inject(electronAppInjectable);
 
       app.dock?.show();
