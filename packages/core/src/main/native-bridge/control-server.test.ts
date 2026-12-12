@@ -432,6 +432,21 @@ describe("the control channel server", () => {
       );
     });
 
+    it.each([
+      ["ready", { v: 1, type: "ready" }],
+      ["response", { v: 1, type: "response", id: "r" }],
+      ["error", { v: 1, type: "error" }],
+      ["event", { v: 1, type: "event", id: "s" }],
+    ])("answers an invalid %s frame, which only the sidecar sends, with unknown-frame", async (_type, frame) => {
+      const client = await readyClient();
+
+      client.send(frame);
+
+      expect(await client.next()).toEqual(
+        expect.objectContaining({ type: "error", error: expect.objectContaining({ code: "unknown-frame" }) }),
+      );
+    });
+
     it("answers a message for a channel without a listener with channel-not-found", async () => {
       const client = await readyClient();
 

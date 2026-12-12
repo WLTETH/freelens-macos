@@ -253,8 +253,17 @@ class ControlConnection {
       return;
     }
 
-    const failure = protocolError(error.code, error.message);
     const { type, id } = text === undefined ? {} : idOfUndecodableFrame(text);
+
+    // A frame that only the sidecar sends is in the wrong direction, whatever
+    // else is wrong with it.
+    if (typeof type === "string" && sidecarFrameTypes.has(type)) {
+      this.sendError(protocolError("unknown-frame", `The app does not send "${type}" frames`));
+
+      return;
+    }
+
+    const failure = protocolError(error.code, error.message);
 
     if (type === "request" && id !== undefined && !this.isInUse(id)) {
       this.send({ v: 1, type: "response", id, ok: false, error: failure });
