@@ -16,42 +16,46 @@ struct FreelensApp: App {
   var body: some Scene {
     WindowGroup("Freelens") {
       AppShellView(model: shell.model)
-        .task { await shell.start() }
     }
   }
 }
 
-/// The state of the window and its connection to the sidecar.
+/// The state of the window and its connection to the sidecar. It lives as long as the app, so
+/// that closing and reopening the window keeps the connection.
 @MainActor
 @Observable
 final class AppShell {
   let model = ShellModel()
-  @ObservationIgnored private var supervisor: SidecarSupervisor?
-  @ObservationIgnored private var started = false
+  @ObservationIgnored private var connection: Task<Void, Never>?
 
   init() {
     model.openURL = { NSWorkspace.shared.open($0) }
+    connection = Task { [model] in
+      await Self.followSidecar(model: model)
+    }
   }
 
   /// Starts the sidecar, and connects the shell each time the sidecar is ready.
-  func start() async {
-    guard !started, let launch = SidecarLocation.launchConfiguration() else { return }
-    started = true
+  private static func followSidecar(model: ShellModel) async {
+    guard let launch = SidecarLocation.launchConfiguration() else { return }
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let supervisor = SidecarSupervisor(launch: launch, client: .init(name: "Freelens", version: version))
-    self.supervisor = supervisor
     let states = await supervisor.states()
     await supervisor.start()
-    for await state in states {
-      switch state {
-      case .running(let connection):
-        await model.connect(to: connection.channel)
-      case .waitingToRestart, .failed, .stopped:
-        model.disconnect()
-      case .idle, .starting:
-        break
+    let events = AsyncStream<ShellConnectionEvent> { continuation in
+      let task = Task {
+        for await state in states {
+          switch state {
+          case .running(let connection): continuation.yield(.connected(connection.channel))
+          case .waitingToRestart, .failed, .stopped: continuation.yield(.disconnected)
+          case .idle, .starting: break
+          }
+        }
+        continuation.finish()
       }
+      continuation.onTermination = { _ in task.cancel() }
     }
+    await model.follow(events)
   }
 }
 

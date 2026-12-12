@@ -107,6 +107,17 @@ public final class ShellModel {
     }
   }
 
+  /// Connects the shell each time the sidecar is ready, and disconnects it each time the sidecar
+  /// goes away, until the events end.
+  public func follow(_ events: AsyncStream<ShellConnectionEvent>) async {
+    for await event in events {
+      switch event {
+      case .connected(let messaging): await connect(to: messaging)
+      case .disconnected: disconnect()
+      }
+    }
+  }
+
   public func disconnect() {
     catalogTask?.cancel()
     catalogTask = nil
@@ -270,4 +281,10 @@ public final class ShellModel {
       }
     }
   }
+}
+
+/// A change of the connection to the sidecar.
+public enum ShellConnectionEvent: Sendable {
+  case connected(any ShellMessaging)
+  case disconnected
 }

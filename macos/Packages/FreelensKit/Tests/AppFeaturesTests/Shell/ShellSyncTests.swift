@@ -36,9 +36,11 @@ final class FakeMessaging: ShellMessaging {
 
   func request(_ channel: String, payload: JSONValue) async throws -> JSONValue {
     let (before, answer) = state.withLock { ($0.beforeAnswer, $0.answers["\(channel) \(payload.stringValue ?? "")"]) }
-    before?()
-    // Let the messages pushed before the answer arrive first.
-    for _ in 0..<10 { await Task.yield() }
+    if let before {
+      before()
+      // Let the messages pushed before the answer arrive first.
+      try? await Task.sleep(for: .milliseconds(100))
+    }
     return answer ?? ["callWasSuccessful": false, "error": "no answer"]
   }
 
@@ -256,4 +258,44 @@ final class Applied {
 
 enum CatalogAndAvatarFixtures {
   static let cluster = CatalogEntitySummaryTests.cluster
+}
+
+@MainActor
+@Suite struct ShellConnectionTests {
+  static func sidecar(hotbar: String) -> FakeMessaging {
+    let messaging = FakeMessaging()
+    messaging.answer(
+      "core-persistent-storage-state lens-hotbar-store",
+      with: [
+        "callWasSuccessful": true,
+        "response": ["hotbars": [["id": .string(hotbar), "name": "Default", "items": [nil]]], "activeHotbarId": .string(hotbar)],
+      ])
+    messaging.answer(
+      "core-persistent-storage-state lens-user-store", with: ["callWasSuccessful": true, "response": [:]])
+    return messaging
+  }
+
+  @Test func connectsAgainAfterTheSidecarRestarts() async {
+    let model = ShellModel()
+    let (events, continuation) = AsyncStream<ShellConnectionEvent>.makeStream()
+    let following = Task { await model.follow(events) }
+
+    continuation.yield(.connected(Self.sidecar(hotbar: "first")))
+    await waitUntil { model.hotbarStore.activeHotbarId == "first" }
+    #expect(model.hotbarStore.activeHotbarId == "first")
+
+    continuation.yield(.disconnected)
+    let second = Self.sidecar(hotbar: "second")
+    continuation.yield(.connected(second))
+    await waitUntil { model.hotbarStore.activeHotbarId == "second" }
+    #expect(model.hotbarStore.activeHotbarId == "second")
+
+    model.addToActiveHotbar(CatalogEntitySummary(uid: "c1", name: "kind", kind: "KubernetesCluster"))
+    await waitUntil { second.sent.contains { $0.channel == "store-sync-main:core:lens-hotbar-store" } }
+    #expect(second.sent.contains { $0.channel == "store-sync-main:core:lens-hotbar-store" })
+
+    continuation.finish()
+    await following.value
+    model.disconnect()
+  }
 }
