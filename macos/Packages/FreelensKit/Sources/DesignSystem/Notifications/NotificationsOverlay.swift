@@ -35,7 +35,8 @@ public struct NotificationsOverlay: View {
   }
 
   private func stack(width: CGFloat) -> some View {
-    GlassEffectContainer(spacing: 16) {
+    // The container spacing is below the gap between cards, so the cards do not merge.
+    GlassEffectContainer(spacing: 8) {
       VStack(alignment: .trailing, spacing: 16) {
         ForEach(store.notifications) { notification in
           NotificationCard(notification: notification, store: store)

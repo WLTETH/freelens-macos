@@ -40,15 +40,14 @@ import Testing
     #expect(store.notifications.isEmpty)
   }
 
-  @Test func closeRunsTheCloseActionButTimeoutDoesNot() async throws {
+  @Test func closeRunsTheCloseActionButTimeoutDoesNot() async {
     let store = NotificationStore()
     var closed = 0
     store.show("a", status: .info, id: "a", onClose: { closed += 1 })
     store.show("b", status: .info, timeout: .milliseconds(20), id: "b", onClose: { closed += 1 })
     store.close(id: "a")
     #expect(closed == 1)
-    try await Task.sleep(for: .milliseconds(200))
-    #expect(store.notifications.isEmpty)
+    #expect(await waitUntil { store.notifications.isEmpty })
     #expect(closed == 1)
   }
 
@@ -59,8 +58,19 @@ import Testing
     try await Task.sleep(for: .milliseconds(200))
     #expect(store.notifications.count == 1)
     store.resumeTimer(id: "s")
-    try await Task.sleep(for: .milliseconds(300))
-    #expect(store.notifications.isEmpty)
+    #expect(await waitUntil { store.notifications.isEmpty })
+  }
+
+  /// Waits for a timeout to fire. The deadline is long because other tests may hold the main actor.
+  func waitUntil(_ condition: () -> Bool) async -> Bool {
+    let deadline = ContinuousClock.now + .seconds(10)
+    while !condition() {
+      if ContinuousClock.now > deadline {
+        return false
+      }
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return true
   }
 }
 

@@ -87,6 +87,10 @@ public struct StatusBrick: View {
   @ViewBuilder private var brick: some View {
     let square = RoundedRectangle(cornerRadius: 2, style: .continuous)
     switch state.shape {
+    case .filled(.vague):
+      // The neutral fill is close to the background, so a border keeps the brick visible.
+      square.fill(StatusTone.vague.fill)
+        .overlay { square.strokeBorder(Color(nsColor: .tertiaryLabelColor), lineWidth: 1) }
     case .filled(let tone):
       square.fill(tone.fill)
     case .filledWithRing(let fill, let ring):
