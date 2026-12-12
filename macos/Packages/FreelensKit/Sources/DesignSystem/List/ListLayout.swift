@@ -50,7 +50,7 @@ public struct RemoveQuestion {
 ///   open closes them (see `DetailToggle`). Closing the details clears a single selection.
 ///   Command-click and Shift-click select more rows for removal, and Delete asks to remove them.
 /// - The sort, the hidden columns and the search come from bindings, so the caller stores them.
-///   Column widths and order stay with the table, per `tableId`.
+///   Column widths stay with the table, per `tableId`. Columns keep their order.
 public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
   let title: String
   let tableId: String
@@ -202,7 +202,8 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
         }
         .width(min: column.minWidth, ideal: column.idealWidth, max: column.maxWidth)
         .customizationID(column.id)
-        .disabledCustomizationBehavior(.visibility)
+        // The Columns menu hides columns, and the Electron app does not reorder them.
+        .disabledCustomizationBehavior([.visibility, .reorder])
       }
     } rows: {
       ForEach(shown) { item in
