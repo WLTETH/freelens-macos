@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import AppKit
 import SwiftUI
 
 /// What a list can do besides showing rows. Each action that is `nil` has no control.
@@ -45,8 +46,9 @@ public struct RemoveQuestion {
 /// - The title and the count ("12 items", or "Filtered: 3 / 12" while a search is on) go to the
 ///   window title. The search field and the buttons go to the toolbar, which floats on glass; the
 ///   rows stay on the plain content background.
-/// - A click on a row selects it and opens its details. Command-click and Shift-click select more
-///   rows for removal, and Delete asks to remove them.
+/// - A click on a row selects it and opens its details, and a click on the row whose details are
+///   open closes them (see `DetailToggle`). Closing the details clears a single selection.
+///   Command-click and Shift-click select more rows for removal, and Delete asks to remove them.
 /// - The sort, the hidden columns and the search come from bindings, so the caller stores them.
 ///   Column widths and order stay with the table, per `tableId`.
 public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
@@ -69,6 +71,7 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
   @Binding var detailItem: Item.ID?
 
   @AppStorage private var customization: TableColumnCustomization<Item>
+  @State private var detailToggle = DetailToggle<Item.ID>()
 
   /// - Parameters:
   ///   - items: Every item of the list; the layout searches and sorts them.
@@ -151,8 +154,17 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
         }
       }
       .onChange(of: selection) { _, newSelection in
-        if newSelection.count == 1, let id = newSelection.first {
-          detailItem = id
+        detailToggle.selectionChanged(to: newSelection, isMouseDown: NSEvent.pressedMouseButtons & 1 != 0)
+        if detailItem != detailToggle.detail {
+          detailItem = detailToggle.detail
+        }
+      }
+      .onChange(of: detailItem, initial: true) { _, newDetail in
+        if detailToggle.detail != newDetail {
+          detailToggle.setDetail(newDetail)
+        }
+        if newDetail == nil {
+          selection = DetailToggle.selectionAfterClosing(selection)
         }
       }
   }
@@ -166,6 +178,9 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
           column.title, sortUsing: ColumnComparator(columnId: column.id, key: column.comparatorKey)
         ) { item in
           column.content(item)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { rowClicked(item.id) })
         }
         .width(min: column.minWidth, ideal: column.idealWidth, max: column.maxWidth)
         .customizationID(column.id)
@@ -258,6 +273,12 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
         .help(actions.addHelp)
       }
     }
+  }
+
+  private func rowClicked(_ id: Item.ID) {
+    detailToggle.rowClicked(
+      id, extendsSelection: !NSEvent.modifierFlags.intersection([.command, .shift]).isEmpty)
+    detailItem = detailToggle.detail
   }
 
   private func requestRemove(_ chosen: [Item]) {
