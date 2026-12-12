@@ -19,6 +19,16 @@ import Testing
     "status":{"loadBalancer":{"ingress":[{"ip":"1.2.3.4"},{"hostname":"lb","ip":"5.6.7.8"}]}}}
     """#
 
+  @Test func ingressKindsDeclareTheirExtensionsFallback() {
+    #expect(
+      Ingress.versionOptions
+        == KubeVersionOptions(checkPreferredVersion: true, fallbackApiBases: ["/apis/extensions/v1beta1/ingresses"]))
+    #expect(
+      IngressClass.versionOptions
+        == KubeVersionOptions(checkPreferredVersion: true, fallbackApiBases: ["/apis/extensions/v1beta1/ingressclasses"]))
+    #expect(Role.versionOptions == .fixed)
+  }
+
   @Test func ingressComputesRoutes() throws {
     let object = try decode(Ingress.self, ingress)
     #expect(

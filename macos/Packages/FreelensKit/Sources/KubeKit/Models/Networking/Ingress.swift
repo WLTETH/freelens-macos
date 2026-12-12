@@ -89,6 +89,9 @@ public struct ComputedIngressRoute: Sendable, Equatable {
 public struct Ingress: KubeModel {
   public static let resource = KubeResource(
     group: "networking.k8s.io", version: "v1", plural: "ingresses", kind: "Ingress", isNamespaced: true)
+  // For Kubernetes before 1.19.
+  public static let versionOptions = KubeVersionOptions(
+    checkPreferredVersion: true, fallbackApiBases: ["/apis/extensions/v1beta1/ingresses"])
   public static let ingressClassAnnotation = "kubernetes.io/ingress.class"
 
   public var kind: String?
@@ -177,6 +180,8 @@ public struct IngressClassSpec: Codable, Sendable, Equatable {
 public struct IngressClass: KubeModel {
   public static let resource = KubeResource(
     group: "networking.k8s.io", version: "v1", plural: "ingressclasses", kind: "IngressClass", isNamespaced: false)
+  public static let versionOptions = KubeVersionOptions(
+    checkPreferredVersion: true, fallbackApiBases: ["/apis/extensions/v1beta1/ingressclasses"])
   public static let isDefaultAnnotation = "ingressclass.kubernetes.io/is-default-class"
 
   public var kind: String?
