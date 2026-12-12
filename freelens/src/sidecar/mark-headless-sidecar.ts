@@ -10,3 +10,6 @@
 // nothing, so that it stays out of the chunk of main.js.
 
 (globalThis as Record<symbol, unknown>)[Symbol.for("freelens.headless-sidecar")] = true;
+
+// A module without imports or exports is a script to TypeScript.
+export {};
