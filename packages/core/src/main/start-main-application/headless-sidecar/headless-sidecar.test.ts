@@ -32,6 +32,10 @@ describe("the headless sidecar flag", () => {
     delete globalFlags[headlessSidecarGlobalKey];
   });
 
+  it("uses the key that the sidecar entry of freelens sets", () => {
+    expect(headlessSidecarGlobalKey).toBe(Symbol.for("freelens.headless-sidecar"));
+  });
+
   it("is false when the sidecar entry did not set the global flag", () => {
     expect(getDiForUnitTesting().inject(isHeadlessSidecarInjectable)).toBe(false);
   });
