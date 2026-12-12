@@ -10,7 +10,7 @@ import SwiftUI
 ///
 /// The title heads the content with a button that copies the object name. The actions and the
 /// close button sit in the toolbar of the panel, so they float on glass above the content. Escape
-/// closes the panel. The user can resize it, and `.detailPanel` keeps the width.
+/// closes the panel, also while the focus is in the list. The user can resize it, and `.detailPanel` keeps the width.
 public struct DetailPanel<Content: View>: View {
   let title: String
   let actions: [ObjectMenuItem]
@@ -122,15 +122,18 @@ struct DetailPanelModifier<Panel: View>: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    content.inspector(isPresented: $isPresented) {
-      panel()
-        .inspectorColumnWidth(min: 300, ideal: width)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-          if isPresented, newWidth >= 300 {
-            width = Double(newWidth)
+    content
+      // Escape closes the panel wherever the focus is in the window, as in the Electron app.
+      .onExitCommand(perform: isPresented ? { isPresented = false } : nil)
+      .inspector(isPresented: $isPresented) {
+        panel()
+          .inspectorColumnWidth(min: 300, ideal: width)
+          .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+            if isPresented, newWidth >= 300 {
+              width = Double(newWidth)
+            }
           }
-        }
-    }
+      }
   }
 }
 
