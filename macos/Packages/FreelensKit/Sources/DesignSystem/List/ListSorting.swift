@@ -35,6 +35,29 @@ public indirect enum SortKey: Sendable, Equatable {
 
   private static let naturalLocale = Locale(identifier: "en")
 
+  /// Compares in a direction. Lists compare element by element in that direction, but the
+  /// shorter list comes first in both directions, as the Electron app sorts them.
+  public static func compare(_ left: SortKey, _ right: SortKey, direction: SortDirection) -> ComparisonResult {
+    if case .list(let lhs) = left, case .list(let rhs) = right {
+      for (nextLeft, nextRight) in zip(lhs, rhs) {
+        let result = compare(nextLeft, nextRight, direction: direction)
+        if result != .orderedSame {
+          return result
+        }
+      }
+      return lhs.count < rhs.count ? .orderedAscending : lhs.count == rhs.count ? .orderedSame : .orderedDescending
+    }
+    let result = compare(left, right)
+    guard direction == .desc else {
+      return result
+    }
+    switch result {
+    case .orderedAscending: return .orderedDescending
+    case .orderedDescending: return .orderedAscending
+    case .orderedSame: return .orderedSame
+    }
+  }
+
   public static func compare(_ left: SortKey, _ right: SortKey) -> ComparisonResult {
     switch (left, right) {
     case (.none, .none):
@@ -94,10 +117,7 @@ public enum ListSorting {
   ) -> [Item] {
     let keyed = items.enumerated().map { (offset: $0.offset, key: key($0.element)) }
     let order = keyed.sorted { left, right in
-      var result = SortKey.compare(left.key, right.key)
-      if direction == .desc {
-        result = result == .orderedAscending ? .orderedDescending : result == .orderedDescending ? .orderedAscending : .orderedSame
-      }
+      let result = SortKey.compare(left.key, right.key, direction: direction)
       return result == .orderedSame ? left.offset < right.offset : result == .orderedAscending
     }
     return order.map { items[$0.offset] }

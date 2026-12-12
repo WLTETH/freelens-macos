@@ -62,9 +62,15 @@ public enum StatusTone: String, CaseIterable, Sendable {
 
 extension StatusTone.Palette {
   func value(for appearance: NSAppearance) -> UInt32 {
-    let match = appearance.bestMatch(from: [
-      .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
-    ])
+    value(
+      for: appearance.bestMatch(from: [
+        .aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua,
+      ]))
+  }
+
+  /// The value for an appearance name that `bestMatch` returned. Increase Contrast makes the
+  /// system match the high-contrast names.
+  func value(for match: NSAppearance.Name?) -> UInt32 {
     switch match {
     case .darkAqua: return dark
     case .accessibilityHighContrastAqua: return highContrastLight

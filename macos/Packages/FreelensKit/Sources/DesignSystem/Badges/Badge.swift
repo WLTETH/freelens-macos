@@ -106,7 +106,7 @@ public struct BooleanBadge: View {
     self.value = value
   }
 
-  public static func text(for value: Bool?) -> String {
+  nonisolated public static func text(for value: Bool?) -> String {
     switch value {
     case true: "True"
     case false: "False"
@@ -114,7 +114,7 @@ public struct BooleanBadge: View {
     }
   }
 
-  public static func tone(for value: Bool?) -> StatusTone {
+  nonisolated public static func tone(for value: Bool?) -> StatusTone {
     switch value {
     case true: .success
     case false: .error

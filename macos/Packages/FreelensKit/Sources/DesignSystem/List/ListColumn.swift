@@ -67,15 +67,7 @@ public struct ColumnComparator<Item>: SortComparator {
   }
 
   public func compare(_ lhs: Item, _ rhs: Item) -> ComparisonResult {
-    let result = SortKey.compare(key(lhs), key(rhs))
-    guard order == .reverse else {
-      return result
-    }
-    switch result {
-    case .orderedAscending: return .orderedDescending
-    case .orderedDescending: return .orderedAscending
-    case .orderedSame: return .orderedSame
-    }
+    SortKey.compare(key(lhs), key(rhs), direction: order == .reverse ? .desc : .asc)
   }
 
   public static func == (lhs: ColumnComparator, rhs: ColumnComparator) -> Bool {

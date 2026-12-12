@@ -28,7 +28,7 @@ public struct DetailPanel<Content: View>: View {
   }
 
   /// The part of a title such as "Pod: nginx" that names the object, which the copy button copies.
-  public static func textToCopy(from title: String) -> String {
+  nonisolated public static func textToCopy(from title: String) -> String {
     guard let colon = title.firstIndex(of: ":") else {
       return title.trimmingCharacters(in: .whitespaces)
     }
