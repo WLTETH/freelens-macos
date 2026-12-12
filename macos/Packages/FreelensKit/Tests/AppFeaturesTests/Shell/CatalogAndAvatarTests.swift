@@ -21,6 +21,7 @@ import Testing
   @Test(arguments: [
     ("minikube", "mi"), ("my cluster name here", "mcn"), ("kind-kind", "kk"), ("arn:aws@eks@prod", "aep"),
     ("a", "a"), ("👩‍👩‍👧x", "👩‍👩‍👧x"), ("-lead", "l"), (" lead", "l"), ("", "??"),
+    ("ab-", "ab"), ("prod ", "pr"),
   ])
   func shortNameMatchesTheElectronApp(name: String, shortName: String) {
     #expect(EntityAvatarStyle.defaultShortName(for: name) == shortName)

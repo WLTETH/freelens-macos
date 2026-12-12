@@ -33,7 +33,8 @@ public enum EntityAvatarStyle {
     guard !name.isEmpty else { return "??" }
     let parts = nameParts(name)
     let first = Array(parts[0])
-    let second = parts.count > 1 ? Array(parts[1]) : Array(first.dropFirst())
+    // `"ab-"` splits into `["ab", ""]`: an empty second word gives way to the second letter.
+    let second = parts.count > 1 && !parts[1].isEmpty ? Array(parts[1]) : Array(first.dropFirst())
     let third = parts.count > 2 ? Array(parts[2]) : []
     return String([first.first, second.first, third.first].compactMap { $0 })
   }
