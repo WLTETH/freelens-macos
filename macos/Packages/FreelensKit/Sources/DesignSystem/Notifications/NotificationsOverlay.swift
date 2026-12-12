@@ -59,10 +59,23 @@ struct NotificationCard: View {
         .foregroundStyle(notification.status.tone.fill)
         .imageScale(.large)
         .accessibilityHidden(true)
-      Text(notification.message)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
-        .textSelection(.enabled)
+      VStack(alignment: .leading, spacing: 8) {
+        if let title = notification.title {
+          Text(title).bold()
+        }
+        Text(notification.message)
+          .fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
+        if !notification.actions.isEmpty {
+          HStack(spacing: 8) {
+            ForEach(notification.actions) { action in
+              Button(action.title) { store.run(action, of: notification.id) }
+                .buttonStyle(.bordered)
+            }
+          }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
       Button {
         store.close(id: notification.id)
       } label: {
@@ -82,9 +95,9 @@ struct NotificationCard: View {
       }
     }
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("\(notification.status.spokenName): \(notification.message)")
+    .accessibilityLabel("\(notification.status.spokenName): \(notification.spokenText)")
     .onAppear {
-      AccessibilityNotification.Announcement("\(notification.status.spokenName): \(notification.message)").post()
+      AccessibilityNotification.Announcement("\(notification.status.spokenName): \(notification.spokenText)").post()
     }
   }
 }
@@ -99,7 +112,9 @@ extension View {
 #Preview("Notifications") {
   @Previewable @State var store: NotificationStore = {
     let store = NotificationStore()
-    store.showSuccess("Saved the deployment nginx.", timeout: nil)
+    store.showSuccess(
+      "You can manage your port forwards on the Port Forwarding Page.", title: "Port Forwarding", timeout: nil,
+      actions: [NotificationAction("Go to Port Forwarding") {}])
     store.showInfo("A new version of Freelens is available.")
     store.showError("Confirmation action failed:\npods \"nginx-7c5d\" is forbidden: User cannot delete resource")
     return store

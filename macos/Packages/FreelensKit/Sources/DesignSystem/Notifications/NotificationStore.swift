@@ -38,12 +38,46 @@ public enum NotificationStatus: String, Sendable {
   }
 }
 
-public struct AppNotification: Identifiable, Sendable {
+/// A button in a notification, such as "Go to Port Forwarding". The notification closes after the
+/// action runs.
+public struct NotificationAction: Identifiable {
+  public var id: String { title }
+  public var title: String
+  public var action: @MainActor () -> Void
+
+  public init(_ title: String, action: @escaping @MainActor () -> Void) {
+    self.title = title
+    self.action = action
+  }
+}
+
+/// Text a notification shows: a `String`, or an `AttributedString` with bold parts or links.
+public protocol NotificationText {
+  var attributed: AttributedString { get }
+}
+
+extension String: NotificationText {
+  public var attributed: AttributedString { AttributedString(self) }
+}
+
+extension AttributedString: NotificationText {
+  public var attributed: AttributedString { self }
+}
+
+public struct AppNotification: Identifiable {
   public let id: String
-  public var message: String
+  /// A bold first line, such as "Port Forwarding".
+  public var title: String?
+  public var message: AttributedString
   public var status: NotificationStatus
   /// How long the notification shows before it hides by itself. `nil` keeps it until closed.
   public var timeout: Duration?
+  public var actions: [NotificationAction]
+
+  /// The title and the message as one text, for VoiceOver and tests.
+  public var spokenText: String {
+    [title, String(message.characters)].compactMap { $0 }.joined(separator: "\n")
+  }
 }
 
 /// The notifications that show over the window, newest last.
@@ -68,11 +102,12 @@ public final class NotificationStore {
   /// Shows a notification and returns an action that removes it.
   @discardableResult
   public func show(
-    _ message: String, status: NotificationStatus, timeout: Duration? = nil, id: String? = nil,
-    onClose: (@MainActor () -> Void)? = nil
+    _ message: some NotificationText, title: String? = nil, status: NotificationStatus, timeout: Duration? = nil,
+    id: String? = nil, actions: [NotificationAction] = [], onClose: (@MainActor () -> Void)? = nil
   ) -> @MainActor () -> Void {
     let id = id ?? nextGeneratedId()
-    let notification = AppNotification(id: id, message: message, status: status, timeout: timeout)
+    let notification = AppNotification(
+      id: id, title: title, message: message.attributed, status: status, timeout: timeout, actions: actions)
     if let index = notifications.firstIndex(where: { $0.id == id }) {
       notifications[index] = notification
     } else {
@@ -85,30 +120,44 @@ public final class NotificationStore {
 
   /// Shows an error until the user closes it.
   @discardableResult
-  public func showError(_ message: String, timeout: Duration? = nil, id: String? = nil) -> @MainActor () -> Void {
-    show(message, status: .error, timeout: timeout, id: id)
+  public func showError(
+    _ message: some NotificationText, title: String? = nil, timeout: Duration? = nil, id: String? = nil,
+    actions: [NotificationAction] = []
+  ) -> @MainActor () -> Void {
+    show(message, title: title, status: .error, timeout: timeout, id: id, actions: actions)
   }
 
   /// Shows a success message for five seconds.
   @discardableResult
-  public func showSuccess(_ message: String, timeout: Duration? = .seconds(5), id: String? = nil)
-    -> @MainActor () -> Void
-  {
-    show(message, status: .ok, timeout: timeout, id: id)
+  public func showSuccess(
+    _ message: some NotificationText, title: String? = nil, timeout: Duration? = .seconds(5), id: String? = nil,
+    actions: [NotificationAction] = []
+  ) -> @MainActor () -> Void {
+    show(message, title: title, status: .ok, timeout: timeout, id: id, actions: actions)
   }
 
   /// Shows information until the user closes it.
   @discardableResult
-  public func showInfo(_ message: String, timeout: Duration? = nil, id: String? = nil) -> @MainActor () -> Void {
-    show(message, status: .info, timeout: timeout, id: id)
+  public func showInfo(
+    _ message: some NotificationText, title: String? = nil, timeout: Duration? = nil, id: String? = nil,
+    actions: [NotificationAction] = []
+  ) -> @MainActor () -> Void {
+    show(message, title: title, status: .info, timeout: timeout, id: id, actions: actions)
   }
 
   /// Shows information for five seconds.
   @discardableResult
-  public func showShortInfo(_ message: String, timeout: Duration? = .seconds(5), id: String? = nil)
-    -> @MainActor () -> Void
-  {
-    show(message, status: .info, timeout: timeout, id: id)
+  public func showShortInfo(
+    _ message: some NotificationText, title: String? = nil, timeout: Duration? = .seconds(5), id: String? = nil,
+    actions: [NotificationAction] = []
+  ) -> @MainActor () -> Void {
+    show(message, title: title, status: .info, timeout: timeout, id: id, actions: actions)
+  }
+
+  /// Runs an action of a notification, then removes the notification.
+  public func run(_ action: NotificationAction, of id: String) {
+    action.action()
+    remove(id: id)
   }
 
   /// Removes a notification that timed out or that the code removes.

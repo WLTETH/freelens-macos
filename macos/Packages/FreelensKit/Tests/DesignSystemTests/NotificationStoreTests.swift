@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import Foundation
 import Testing
 
 @testable import DesignSystem
@@ -12,7 +13,7 @@ import Testing
     let store = NotificationStore()
     store.showInfo("first")
     store.showError("second")
-    #expect(store.notifications.map(\.message) == ["first", "second"])
+    #expect(store.notifications.map(\.spokenText) == ["first", "second"])
     #expect(store.notifications.map(\.status) == [.info, .error])
   }
 
@@ -21,7 +22,27 @@ import Testing
     store.showInfo("first", id: "update")
     store.showError("other")
     store.showSuccess("second", id: "update")
-    #expect(store.notifications.map(\.message) == ["second", "other"])
+    #expect(store.notifications.map(\.spokenText) == ["second", "other"])
+  }
+
+  @Test func showsTitleRichMessageAndActions() throws {
+    let store = NotificationStore()
+    var message = AttributedString("Go to ")
+    var bold = AttributedString("Settings")
+    bold.inlinePresentationIntent = .stronglyEmphasized
+    message += bold
+    var navigated = 0
+    store.showSuccess(
+      message, title: "Port Forwarding", id: "pf",
+      actions: [NotificationAction("Go to Port Forwarding") { navigated += 1 }])
+    let shown = try #require(store.notifications.first)
+    #expect(shown.title == "Port Forwarding")
+    #expect(shown.message == message)
+    #expect(shown.spokenText == "Port Forwarding\nGo to Settings")
+    #expect(shown.actions.map(\.title) == ["Go to Port Forwarding"])
+    store.run(shown.actions[0], of: shown.id)
+    #expect(navigated == 1)
+    #expect(store.notifications.isEmpty)
   }
 
   @Test func usesTheTimeoutsOfTheElectronApp() {
@@ -100,7 +121,7 @@ import Testing
     await presenter.confirmRequest()
     #expect(presenter.request == nil)
     #expect(presenter.isSaving == false)
-    #expect(notifications.notifications.map(\.message) == ["Confirmation action failed:\nforbidden"])
+    #expect(notifications.notifications.map(\.spokenText) == ["Confirmation action failed:\nforbidden"])
     #expect(notifications.notifications.first?.status == .error)
   }
 
@@ -109,7 +130,7 @@ import Testing
     let presenter = ConfirmPresenter(notifications: notifications)
     presenter.open(ConfirmRequest(message: "Sure?", cancel: { throw Failure() }))
     await presenter.cancelRequest()
-    #expect(notifications.notifications.map(\.message) == ["Cancelling action failed:\nforbidden"])
+    #expect(notifications.notifications.map(\.spokenText) == ["Cancelling action failed:\nforbidden"])
   }
 
   @Test func staysOpenAndSavingWhileTheActionRuns() async {
