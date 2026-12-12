@@ -190,17 +190,7 @@ struct HotbarSelector: View {
       }
       .help("Previous Hotbar")
 
-      Button {
-        model.openHotbarSwitcher?()
-      } label: {
-        Text(model.hotbarStore.activeDisplayIndex)
-          .font(.caption.weight(.semibold).monospacedDigit())
-          .frame(minWidth: 18)
-      }
-      .buttonStyle(.borderless)
-      .disabled(model.openHotbarSwitcher == nil)
-      .help(name)
-      .accessibilityLabel("Hotbar \(model.hotbarStore.activeDisplayIndex): \(name)")
+      HotbarIndex(model: model, name: name)
       .overlay(alignment: .top) {
         if showsName, !name.isEmpty {
           Text(name)
@@ -241,5 +231,27 @@ struct HotbarSelector: View {
     if let name = model.activeHotbar?.name {
       AccessibilityNotification.Announcement(name).post()
     }
+  }
+}
+
+/// The number of the active hotbar. A click opens the list of hotbars, once the app has one.
+struct HotbarIndex: View {
+  let model: ShellModel
+  let name: String
+
+  var body: some View {
+    let label = Text(model.hotbarStore.activeDisplayIndex)
+      .font(.caption.weight(.semibold).monospacedDigit())
+      .frame(minWidth: 18)
+    Group {
+      if let open = model.openHotbarSwitcher {
+        Button(action: open) { label }
+          .buttonStyle(.borderless)
+      } else {
+        label
+      }
+    }
+    .help(name)
+    .accessibilityLabel("Hotbar \(model.hotbarStore.activeDisplayIndex): \(name)")
   }
 }

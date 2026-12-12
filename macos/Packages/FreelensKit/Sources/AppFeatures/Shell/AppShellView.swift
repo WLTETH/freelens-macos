@@ -62,6 +62,8 @@ public struct AppShellView: View {
         }
       }
       .background { SplitViewProbe(edge: sidebarEdge) }
+      // The Electron app has no way to hide the hotbar and the sidebar.
+      .toolbar(removing: .sidebarToggle)
       .navigationSplitViewColumnWidth(
         min: fixedWidth + (pageSidebar == nil ? 0 : ShellSidebarWidth.minimum),
         ideal: fixedWidth + (pageSidebar == nil ? 0 : sidebarWidth),
@@ -82,8 +84,6 @@ public struct AppShellView: View {
           StatusBarView(model: model)
         }
     }
-    .toolbar(removing: .sidebarToggle)
-    .toolbar(removing: .title)
     .toolbar { toolbarContent(route: route) }
     .navigationTitle(route.title)
     .overlay(alignment: .leading) { hiddenHotbar }

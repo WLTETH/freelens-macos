@@ -196,12 +196,15 @@ struct SidebarClusterHeader: View {
             .lineLimit(1)
             .truncationMode(.middle)
           Spacer(minLength: 0)
+          Image(systemName: "chevron.down")
+            .font(.caption)
+            .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
       }
       .menuStyle(.button)
       .buttonStyle(.plain)
-      .menuIndicator(.visible)
+      .menuIndicator(.hidden)
       .help(entity.name)
       .accessibilityLabel(entity.name)
     } else {
