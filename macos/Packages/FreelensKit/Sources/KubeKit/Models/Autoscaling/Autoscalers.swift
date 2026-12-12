@@ -48,6 +48,8 @@ public struct HorizontalPodAutoscaler: KubeModel {
   public static let resource = KubeResource(
     group: "autoscaling", version: "v2", plural: "horizontalpodautoscalers", kind: "HorizontalPodAutoscaler",
     isNamespaced: true)
+  public static let versionOptions = KubeVersionOptions(
+    checkPreferredVersion: true, allowedUsableVersions: ["autoscaling": ["v2", "v2beta2", "v2beta1", "v1"]])
 
   public var kind: String?
   public var apiVersion: String?
@@ -146,6 +148,8 @@ public struct PodDisruptionBudgetStatus: Codable, Sendable, Equatable {
 public struct PodDisruptionBudget: KubeModel {
   public static let resource = KubeResource(
     group: "policy", version: "v1", plural: "poddisruptionbudgets", kind: "PodDisruptionBudget", isNamespaced: true)
+  public static let versionOptions = KubeVersionOptions(
+    checkPreferredVersion: true, allowedUsableVersions: ["policy": ["v1", "v1beta1"]])
 
   public var kind: String?
   public var apiVersion: String?

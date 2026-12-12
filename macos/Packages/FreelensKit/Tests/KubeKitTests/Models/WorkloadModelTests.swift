@@ -42,6 +42,19 @@ import Testing
     #expect(try decode(Job.self, spec("")).images == ["nginx"])
   }
 
+  @Test func kindsDeclareTheVersionOptionsOfTheirTypeScriptApi() {
+    #expect(Job.versionOptions == KubeVersionOptions(checkPreferredVersion: true))
+    #expect(CronJob.versionOptions == KubeVersionOptions(checkPreferredVersion: true))
+    #expect(
+      HorizontalPodAutoscaler.versionOptions
+        == KubeVersionOptions(
+          checkPreferredVersion: true, allowedUsableVersions: ["autoscaling": ["v2", "v2beta2", "v2beta1", "v1"]]))
+    #expect(
+      PodDisruptionBudget.versionOptions
+        == KubeVersionOptions(checkPreferredVersion: true, allowedUsableVersions: ["policy": ["v1", "v1beta1"]]))
+    #expect(Deployment.versionOptions == .fixed)
+  }
+
   @Test func replicaSetCounts() throws {
     let set = try decode(
       ReplicaSet.self, #"{"metadata":{"name":"r"},"spec":{"replicas":3},"status":{"availableReplicas":2,"readyReplicas":1}}"#)

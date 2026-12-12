@@ -47,6 +47,7 @@ public struct JobStatus: Codable, Sendable, Equatable {
 public struct Job: KubeModel {
   public static let resource = KubeResource(
     group: "batch", version: "v1", plural: "jobs", kind: "Job", isNamespaced: true)
+  public static let versionOptions = KubeVersionOptions(checkPreferredVersion: true)
 
   public var kind: String?
   public var apiVersion: String?
@@ -103,6 +104,7 @@ public struct CronJobStatus: Codable, Sendable, Equatable {
 public struct CronJob: KubeModel {
   public static let resource = KubeResource(
     group: "batch", version: "v1", plural: "cronjobs", kind: "CronJob", isNamespaced: true)
+  public static let versionOptions = KubeVersionOptions(checkPreferredVersion: true)
 
   public var kind: String?
   public var apiVersion: String?
