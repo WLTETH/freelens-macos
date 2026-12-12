@@ -124,6 +124,8 @@ import Testing
     #expect(object.selectedNodeOs == "linux")
     #expect(object.ips == ["10.0.0.1", "fd00::1"])
     #expect(object.qosClass == "Burstable")
+    #expect(object.affinityNumber == 0)
+    #expect(try pod(#""spec":{"affinity":{"nodeAffinity":{},"podAntiAffinity":{}}}"#).affinityNumber == 2)
 
     let claim = try decode(PersistentVolumeClaim.self, #"{"metadata":{"name":"data","namespace":"ns"}}"#)
     let other = try decode(Pod.self, #"{"metadata":{"name":"q","namespace":"other"},"spec":{"volumes":[{"name":"c","persistentVolumeClaim":{"claimName":"data"}}]}}"#)

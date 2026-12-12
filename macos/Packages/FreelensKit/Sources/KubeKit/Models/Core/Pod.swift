@@ -208,6 +208,12 @@ public struct Pod: KubeModel {
   public var tolerations: [Toleration] { spec?.tolerations ?? [] }
   public var nodeName: String? { spec?.nodeName }
 
+  /// `getAffinityNumber()`: the number of kinds of affinity the spec sets.
+  public var affinityNumber: Int {
+    if case .object(let members)? = spec?.affinity { return members.count }
+    return 0
+  }
+
   /// `getSecrets()`.
   public var secrets: [String] { volumes.compactMap(\.secretName) }
 
