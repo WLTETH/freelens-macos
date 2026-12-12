@@ -101,16 +101,27 @@ public let defaultDetailPanelWidth: Double = 725
 
 extension View {
   /// Shows a detail panel at the trailing edge while `isPresented` is true. The panel keeps the
-  /// width the user gives it in `widthKey`.
+  /// width the user drags it to in the user defaults under `widthKey`.
   public func detailPanel<Panel: View>(
     isPresented: Binding<Bool>, widthKey: String = "detailPanel.width",
     @ViewBuilder content: @escaping () -> Panel
   ) -> some View {
-    modifier(DetailPanelModifier(isPresented: isPresented, widthKey: widthKey, panel: content))
+    modifier(StoredDetailPanelModifier(isPresented: isPresented, widthKey: widthKey, panel: content))
+  }
+
+  /// Shows a detail panel at the trailing edge while `isPresented` is true, with its width in a
+  /// binding that the caller stores.
+  ///
+  /// The width changes only when the user drags the edge of the panel, not when a smaller window
+  /// makes the panel narrower. A double-click on the edge sets it back to 725 points.
+  public func detailPanel<Panel: View>(
+    isPresented: Binding<Bool>, width: Binding<Double>, @ViewBuilder content: @escaping () -> Panel
+  ) -> some View {
+    modifier(DetailPanelModifier(isPresented: isPresented, width: width, panel: content))
   }
 }
 
-struct DetailPanelModifier<Panel: View>: ViewModifier {
+struct StoredDetailPanelModifier<Panel: View>: ViewModifier {
   @Binding var isPresented: Bool
   let panel: () -> Panel
   @AppStorage private var width: Double
@@ -122,18 +133,132 @@ struct DetailPanelModifier<Panel: View>: ViewModifier {
   }
 
   func body(content: Content) -> some View {
+    content.modifier(DetailPanelModifier(isPresented: $isPresented, width: $width, panel: panel))
+  }
+}
+
+/// Tells a drag on the edge of the panel from a window resize that makes the panel narrower.
+///
+/// A drag changes the width of the panel while the width of the window content stays the same.
+/// Both widths report themselves in any order during one layout pass, so the decision waits for
+/// `decide()`, which runs after the pass.
+struct PanelWidthTracker: Equatable {
+  static let minimumWidth: CGFloat = 300
+
+  private(set) var total: CGFloat?
+  private var decidedTotal: CGFloat?
+  private var candidate: CGFloat?
+
+  mutating func totalChanged(_ width: CGFloat) {
+    total = width
+  }
+
+  mutating func panelChanged(_ width: CGFloat) {
+    candidate = width
+  }
+
+  /// The width to keep, or `nil` when the change came from the window or the panel just opened.
+  mutating func decide() -> CGFloat? {
+    defer {
+      decidedTotal = total
+      candidate = nil
+    }
+    guard let candidate, candidate >= Self.minimumWidth, let total, decidedTotal == total else {
+      return nil
+    }
+    return candidate
+  }
+
+  /// The panel closed: the next opening is not a drag.
+  mutating func reset() {
+    decidedTotal = nil
+    candidate = nil
+  }
+}
+
+struct DetailPanelModifier<Panel: View>: ViewModifier {
+  @Binding var isPresented: Bool
+  @Binding var width: Double
+  let panel: () -> Panel
+  @State private var tracker = PanelWidthTracker()
+  @State private var edge = SplitViewEdge()
+
+  init(isPresented: Binding<Bool>, width: Binding<Double>, panel: @escaping () -> Panel) {
+    _isPresented = isPresented
+    _width = width
+    self.panel = panel
+  }
+
+  func body(content: Content) -> some View {
     content
       // Escape closes the panel wherever the focus is in the window, as in the Electron app.
       .onExitCommand(perform: isPresented ? { isPresented = false } : nil)
       .inspector(isPresented: $isPresented) {
         panel()
-          .inspectorColumnWidth(min: 300, ideal: width)
+          .inspectorColumnWidth(min: PanelWidthTracker.minimumWidth, ideal: width)
+          .background { SplitViewProbe(edge: edge) }
+          .overlay(alignment: .leading) {
+            // A double-click on the edge sets the default width back, as in the Electron app.
+            Color.clear
+              .frame(width: 6)
+              .contentShape(Rectangle())
+              .onTapGesture(count: 2) {
+                width = defaultDetailPanelWidth
+                edge.setPanelWidth(defaultDetailPanelWidth)
+              }
+              .accessibilityHidden(true)
+          }
           .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
-            if isPresented, newWidth >= 300 {
-              width = Double(newWidth)
-            }
+            tracker.panelChanged(newWidth)
+            Task { @MainActor in decideWidth() }
           }
       }
+      .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newTotal in
+        tracker.totalChanged(newTotal)
+      }
+      .onChange(of: isPresented) { _, presented in
+        if !presented {
+          tracker.reset()
+        }
+      }
+  }
+
+  private func decideWidth() {
+    if let kept = tracker.decide(), isPresented {
+      width = Double(kept)
+    }
+  }
+}
+
+/// Finds the split view that holds the panel, to move its edge.
+@MainActor
+final class SplitViewEdge {
+  weak var probe: NSView?
+
+  func setPanelWidth(_ width: Double) {
+    var child: NSView? = probe
+    while let view = child, let parent = view.superview {
+      if let split = parent as? NSSplitView, let index = split.arrangedSubviews.firstIndex(of: view), index > 0 {
+        let position = split.bounds.width - CGFloat(width) - split.dividerThickness
+        split.setPosition(position, ofDividerAt: index - 1)
+        return
+      }
+      child = parent
+    }
+  }
+}
+
+struct SplitViewProbe: NSViewRepresentable {
+  let edge: SplitViewEdge
+
+  func makeNSView(context: Context) -> NSView {
+    let view = NSView()
+    edge.probe = view
+    return view
+  }
+
+  func updateNSView(_ nsView: NSView, context: Context) {
+    edge.probe = nsView
   }
 }
 
