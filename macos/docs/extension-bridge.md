@@ -162,19 +162,21 @@ Each item names the contract section, what the contract says today, what the WKW
 - **Recommendation.** T32 implements the tagged structured-clone encoding of "Message paths", and splits a large value across frames. Then the only change is: `ArrayBuffer` transfer lists and `MessagePort` objects are not supported. Electron IPC supports `MessagePort` only through `postMessage`, which `Renderer.Ipc` does not expose, so in practice nothing changes.
 - **If not avoided.** Values become JSON: `Date` becomes a string, `Map`, `Set` and typed arrays become plain objects or arrays, `undefined` in an array becomes `null`, and a value above about 16 MiB fails.
 
-### CC-4. The `event` of a `Main.Ipc` handler is a stand-in (C11, migration guide) — forced
+### CC-4. The `event` of a `Main.Ipc.handle` handler is a stand-in (migration guide) — forced in part
 
-- **Today.** `Main.Ipc.listen` and `handle` call the listener with an `Electron.IpcMainEvent` or `IpcMainInvokeEvent`. Its `sender` is the `WebContents` of the window, and `senderFrame`, `processId` and `frameId` are real. The migration guide says "`Main.Ipc` is unchanged, since main has Electron".
-- **WKWebView host.** No `WebContents` sends the message. The event is a stand-in object. It has no `sender`, `senderFrame`, `processId` or `frameId` that Electron can use, and `event.reply` and `event.returnValue` do nothing.
-- **Effect.** A handler that reads only the arguments works. A handler that sends back through `event.sender.send` or `event.reply` does not reach the renderer; it uses `Main.Ipc.broadcast` instead.
-- **Document change.** State in the migration guide and in the type comment that only the arguments of a `Main.Ipc` event are guaranteed, as already stated for `Renderer.Ipc`. Keep the Electron types, so no extension stops compiling.
+- **Today.** `Main.Ipc.listen` already gets a stand-in event: `broadcastMessage` calls the listeners with `{ processId, frameId, sender, senderFrame }` all `undefined`. Only `Main.Ipc.handle` gets a real `Electron.IpcMainInvokeEvent`, whose `sender` is the `WebContents` of the window and whose `senderFrame`, `processId` and `frameId` are real. The migration guide says "`Main.Ipc` is unchanged, since main has Electron".
+- **macOS host.** No `WebContents` sends the request. The `handle` event is a stand-in, like the `listen` event today. `listen` does not change.
+- **Forced.** `senderFrame`, `processId` and `frameId` have no real value, and the stand-in is not a `WebContents`.
+- **Avoidable, recommended.** The stand-in has a `sender.send(channel, ...args)` that sends the message to the frame context that sent the request, with the extension's channel prefix. A handler that replies through `event.sender.send` then keeps working.
+- **Effect.** A handler that reads only its arguments, or replies through `event.sender.send`, works. A handler that uses other members of `sender` or `senderFrame` does not.
+- **Document change.** For the macOS host, state in the migration guide that only the arguments and `sender.send` of a `Main.Ipc.handle` event are guaranteed. Keep the Electron types, so no extension stops compiling.
 
-### CC-5. Navigation does not use the frame's browser history (C9) — forced
+### CC-5. Navigation does not use the browser history of the frame (C9) — avoidable, recommended to avoid
 
-- **Today.** C9: `Renderer.Navigation.navigate(location)` pushes the location "onto the browser history of the frame the call runs in", and "the browser resolves a relative pathname against the current URL". Page parameters are the query of the frame URL.
-- **WKWebView host.** The route lives in the native router, not in the URL of the web view. The host resolves a relative pathname against the current route, which gives the same result as today, and logs the same warning. `window.location`, `window.history`, `popstate` and `hashchange` in a frame context do not show the app route.
-- **Effect.** An extension that calls the API works as today. An extension that reads `window.location` to find the current page, or listens to `popstate`, does not see app navigation. It uses `Renderer.Navigation.isActiveRoute` or a page parameter.
-- **Document change.** In C9, describe navigation as "pushed onto the history of the frame's router" in place of "the browser history of the frame".
+- **Today.** C9: `Renderer.Navigation.navigate(location)` pushes the location "onto the browser history of the frame the call runs in", and "the browser resolves a relative pathname against the current URL". Page parameters are the query of the frame URL. Extensions can read `window.location` and listen to `popstate`.
+- **macOS host.** The route lives in the native router, not in the URL of the web view.
+- **Recommendation: mirror the route.** The host mirrors each native route into the frame context with `history.pushState` (or `replaceState` for a replace), and dispatches `popstate` when the user goes back or forward in the native app. A `navigate` call in the frame context goes to the native router, which then mirrors the new route back. The browser resolves a relative pathname against the mirrored URL, as today. Then `window.location.pathname`, `search`, `hash` and `popstate` work as today, and nothing changes. Only `location.origin` changes (CC-6).
+- **If not avoided.** `window.location`, `window.history`, `popstate` and `hashchange` do not show the app route, and an extension that reads them does not see app navigation.
 
 ### CC-6. The origin of renderer code and its web storage change (C4, Delivery) — forced
 
