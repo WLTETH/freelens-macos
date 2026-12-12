@@ -65,18 +65,45 @@ public struct KubeMetadata: Codable, Sendable, Equatable {
   }
 }
 
+/// How the TypeScript `KubeApi` of a kind finds the API version to use, as its constructor options
+/// declare them. Only declared here: the client resolves the version, against the discovery of the
+/// cluster, later.
+public struct KubeVersionOptions: Sendable, Equatable {
+  /// `checkPreferredVersion`: ask the cluster which version of the group it prefers.
+  public var checkPreferredVersion: Bool
+  /// `fallbackApiBases`: list paths to try when the resource is not found, in order.
+  public var fallbackApiBases: [String]
+  /// `allowedUsableVersions`: per group, the versions that may be used, most preferred first.
+  public var allowedUsableVersions: [String: [String]]
+
+  public init(
+    checkPreferredVersion: Bool = false, fallbackApiBases: [String] = [], allowedUsableVersions: [String: [String]] = [:]
+  ) {
+    self.checkPreferredVersion = checkPreferredVersion
+    self.fallbackApiBases = fallbackApiBases
+    self.allowedUsableVersions = allowedUsableVersions
+  }
+
+  /// The kind uses the version of its `resource`.
+  public static let fixed = KubeVersionOptions()
+}
+
 /// A resource model: the fields every object of the API has, and where its kind lives. A model
 /// is a struct with `kind`, `apiVersion`, `metadata`, and the `spec` and `status` or the
 /// top-level fields of its kind. Every field is optional, as a decoder must not fail on what
 /// the API server leaves out.
 public protocol KubeModel: KubeObject, Equatable {
   static var resource: KubeResource { get }
+  /// How the version of the API is found; `fixed` unless the TypeScript `KubeApi` of the kind checks.
+  static var versionOptions: KubeVersionOptions { get }
   var kind: String? { get set }
   var apiVersion: String? { get set }
   var metadata: KubeMetadata { get set }
 }
 
 extension KubeModel {
+  public static var versionOptions: KubeVersionOptions { .fixed }
+
   public var uid: String? { metadata.uid }
   public var name: String { metadata.name }
   public var namespace: String? { metadata.namespace.flatMap { $0.isEmpty ? nil : $0 } }

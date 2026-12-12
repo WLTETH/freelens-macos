@@ -76,6 +76,12 @@ import Testing
     #expect(try decode(Node.self, #"{"metadata":{"name":"n"}}"#).scopedName == "n")
   }
 
+  @Test func kindsDeclareFixedVersionsUnlessTheTypeScriptChecks() {
+    #expect(Pod.versionOptions == .fixed)
+    #expect(Node.versionOptions == .fixed)
+    #expect(!KubeVersionOptions.fixed.checkPreferredVersion)
+  }
+
   @Test func convertsUnitsAsTheUtilitiesDo() {
     #expect(KubeQuantity.bytes("512Mi") == 536_870_912)
     #expect(KubeQuantity.bytes("1Gi") == 1_073_741_824)
