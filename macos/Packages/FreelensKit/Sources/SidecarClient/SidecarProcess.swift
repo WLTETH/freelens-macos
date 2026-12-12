@@ -31,8 +31,18 @@ public struct SidecarLaunchConfiguration: Sendable {
   }
 }
 
+/// Serializes the launches of the sidecar.
+private let spawnLock = Mutex(())
+
 /// A running sidecar process. It starts in a process group of its own, with the write
 /// end of a pipe on file descriptor 3 and no other descriptor of the app.
+///
+/// The read end of that pipe carries the tokens. Between `pipe()` and the move of
+/// both ends to close-on-exec descriptors (macOS has no `pipe2`), a process that
+/// another thread of the app spawns inherits both ends, unless it is spawned with
+/// `POSIX_SPAWN_CLOEXEC_DEFAULT`. The launches of the sidecar are serialized for that
+/// reason, and every other spawn of the app must use `POSIX_SPAWN_CLOEXEC_DEFAULT`
+/// too, or must not run while a sidecar starts.
 public final class SidecarProcess: Sendable {
   /// The file descriptor of the pipe that carries the handshake, in the sidecar.
   public static let handshakeDescriptor: Int32 = 3
@@ -57,19 +67,24 @@ public final class SidecarProcess: Sendable {
   public static func launch(_ configuration: SidecarLaunchConfiguration) async throws -> (
     SidecarProcess, PipeHandshake
   ) {
-    let (readEnd, writeEnd) = try makePipe()
-    let process: SidecarProcess
+    // One lock over the pipe and the spawn: a second launch cannot inherit the ends
+    // of this pipe before they are close-on-exec, or before the parent closes the
+    // write end.
+    let (readEnd, process) = try spawnLock.withLock { _ in
+      let (readEnd, writeEnd) = try makePipe()
 
-    do {
-      process = try spawn(configuration, handshakeWriteEnd: writeEnd)
-    } catch {
-      close(readEnd)
-      close(writeEnd)
-      throw error
+      do {
+        let process = try spawn(configuration, handshakeWriteEnd: writeEnd)
+        // Only the sidecar may hold the write end, or the read below never sees EOF.
+        close(writeEnd)
+        return (readEnd, process)
+      } catch {
+        close(readEnd)
+        close(writeEnd)
+        throw error
+      }
     }
 
-    // Only the sidecar may hold the write end, or the read below never sees EOF.
-    close(writeEnd)
     process.watchExit()
 
     do {
