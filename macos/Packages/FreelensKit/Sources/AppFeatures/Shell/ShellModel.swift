@@ -16,6 +16,8 @@ import os
 public final class ShellModel {
   public let navigator: Navigator
   public let notifications: NotificationStore
+  /// The width and the open items of the sidebars.
+  public let sidebarStorage: SidebarStorage
 
   /// All hotbars. A change is sent to main once the hotbars are loaded.
   public private(set) var hotbarStore = HotbarStoreModel()
@@ -60,9 +62,13 @@ public final class ShellModel {
   @ObservationIgnored private var userStoreSync: CoreStoreSync?
   @ObservationIgnored private var catalogTask: Task<Void, Never>?
 
-  public init(navigator: Navigator = Navigator(), notifications: NotificationStore = NotificationStore()) {
+  public init(
+    navigator: Navigator = Navigator(), notifications: NotificationStore = NotificationStore(),
+    sidebarStorage: SidebarStorage = SidebarStorage()
+  ) {
     self.navigator = navigator
     self.notifications = notifications
+    self.sidebarStorage = sidebarStorage
   }
 
   // MARK: Connection

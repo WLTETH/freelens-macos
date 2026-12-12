@@ -32,19 +32,14 @@ public struct SidebarFavorites {
 struct ClusterSidebarView: View {
   let model: ShellModel
   let clusterId: String
-  @AppStorage("sidebar.expanded") private var expandedJSON = "{}"
   @State private var dropTarget: String?
 
   private var expanded: [String: Bool] {
-    (try? JSONDecoder().decode([String: Bool].self, from: Data(expandedJSON.utf8))) ?? [:]
+    model.sidebarStorage.state(for: clusterId).expanded
   }
 
   private func toggleExpanded(_ id: String) {
-    var state = expanded
-    state[id] = !(state[id] ?? false)
-    if let data = try? JSONEncoder().encode(state), let json = String(data: data, encoding: .utf8) {
-      expandedJSON = json
-    }
+    model.sidebarStorage.toggleExpanded(id, in: clusterId)
   }
 
   var body: some View {

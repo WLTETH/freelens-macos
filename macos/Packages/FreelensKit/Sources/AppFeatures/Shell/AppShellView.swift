@@ -25,7 +25,6 @@ public enum ShellSidebarWidth {
 /// the status bar do not.
 public struct AppShellView: View {
   let model: ShellModel
-  @AppStorage("sidebar.width") private var sidebarWidth = ShellSidebarWidth.default
   @State private var sidebarEdge = SplitViewEdge(side: .trailing)
   @State private var sidebarWidthRestored = false
   @State private var showsHiddenHotbar = false
@@ -40,6 +39,8 @@ public struct AppShellView: View {
     let pageSidebar = sidebar(for: route)
     let showsHotbar = !model.hotbarAutoHide
     let fixedWidth = showsHotbar ? hotbarWidth + 1 : 0
+    let scope = SidebarStorage.scope(for: route)
+    let sidebarWidth = model.sidebarStorage.state(for: scope).width
 
     NavigationSplitView(columnVisibility: .constant(showsHotbar || pageSidebar != nil ? .all : .detailOnly)) {
       HStack(spacing: 0) {
@@ -54,10 +55,12 @@ public struct AppShellView: View {
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width in
               if sidebarWidthRestored, let kept = ShellSidebarWidth.kept(width) {
-                sidebarWidth = kept
+                model.sidebarStorage.setWidth(kept, for: scope)
               }
             }
-            .onAppear { restoreSidebarWidth(fixedWidth: fixedWidth) }
+            // Each cluster has a sidebar of its own, as each cluster frame has its own storage.
+            .id(scope)
+            .onAppear { restoreSidebarWidth(fixedWidth + sidebarWidth) }
             .onDisappear { sidebarWidthRestored = false }
         }
       }
@@ -73,7 +76,8 @@ public struct AppShellView: View {
         // Electron app.
         sidebarEdge.onDividerDoubleClick = { [sidebarEdge] in
           guard sidebar(for: model.navigator.current) != nil else { return }
-          sidebarWidth = ShellSidebarWidth.default
+          model.sidebarStorage.setWidth(
+            ShellSidebarWidth.default, for: SidebarStorage.scope(for: model.navigator.current))
           sidebarEdge.setWidth(fixedWidth + ShellSidebarWidth.default)
         }
       }
@@ -173,9 +177,9 @@ public struct AppShellView: View {
     }
   }
 
-  private func restoreSidebarWidth(fixedWidth: CGFloat) {
+  private func restoreSidebarWidth(_ columnWidth: Double) {
     Task { @MainActor in
-      sidebarEdge.setWidth(fixedWidth + sidebarWidth)
+      sidebarEdge.setWidth(columnWidth)
       await Task.yield()
       sidebarWidthRestored = true
     }
