@@ -218,3 +218,33 @@ public struct PodTemplateSpec: Codable, Sendable, Equatable {
   public var metadata: KubeMetadata?
   public var spec: PodSpec?
 }
+
+extension KubeCondition {
+  /// `isReady` of the conditions of an autoscaler.
+  public var isReady: Bool { status == "True" }
+
+  /// The tooltip of the conditions of an autoscaler: `message (lastTransitionTime)`, with the
+  /// reason when there is no message.
+  public var tooltip: String {
+    let text = [message, reason].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+    return "\(text) (\(lastTransitionTime ?? ""))"
+  }
+}
+
+extension PodTemplateSpec {
+  /// `getNodeSelectors()` of the workloads: `key=value` of the node selector of the template.
+  public var nodeSelectors: [String] { KubeLabels.stringify(spec?.nodeSelector) }
+  /// `getTemplateLabels()`.
+  public var labelStrings: [String] { KubeLabels.stringify(metadata?.labels) }
+  public var tolerations: [Toleration] { spec?.tolerations ?? [] }
+  /// `getAffinityNumber()`: the number of kinds of affinity the template sets.
+  public var affinityNumber: Int {
+    if case .object(let members)? = spec?.affinity { return members.count }
+    return 0
+  }
+
+  /// `getImages()`: the image of each container, and of each init container with `includeInit`.
+  public func images(includeInit: Bool = false) -> [String] {
+    ((spec?.containers ?? []) + (includeInit ? spec?.initContainers ?? [] : [])).compactMap(\.image)
+  }
+}

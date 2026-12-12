@@ -11,8 +11,7 @@ import Testing
 /// One list of every model, so that a model left out of it fails `everyModelHasAFixture`. A
 /// fixture is the object as the API server sends it from a `get`: with its kind.
 enum ModelFixtures {
-  static let types: [any KubeModel.Type] = coreTypes
-  // The models of the other API groups are added to `types` by their own files.
+  static let types: [any KubeModel.Type] = coreTypes + workloadTypes
 
   static let coreTypes: [any KubeModel.Type] = [
     Pod.self, Node.self, Namespace.self, Service.self, Endpoints.self, ConfigMap.self, Secret.self,
@@ -20,7 +19,7 @@ enum ModelFixtures {
     ReplicationController.self, KubeEvent.self, ComponentStatus.self,
   ]
 
-  static let json: [String: String] = coreJSON
+  static let json: [String: String] = coreJSON.merging(workloadJSON) { first, _ in first }
 
   static func object(_ kind: String, _ apiVersion: String, namespace: String? = "ns", _ rest: String = "") -> String {
     let ns = namespace.map { #","namespace":"\#($0)""# } ?? ""
