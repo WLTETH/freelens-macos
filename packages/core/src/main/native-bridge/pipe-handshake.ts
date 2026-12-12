@@ -11,6 +11,15 @@ import type { PipeHandshake } from "./protocol";
 /** The file descriptor of the pipe that the native app passes to the sidecar. */
 export const handshakeDescriptor = 3;
 
+/**
+ * The argument with which the native app asks for the handshake. Without it,
+ * file descriptor 3 is whatever the process opened first, which can be a pipe
+ * of libuv or Chromium, so the sidecar writes nothing.
+ */
+export const handshakeArgument = `--handshake-fd=${handshakeDescriptor}`;
+
+export const isHandshakeRequested = (args: readonly string[]) => args.includes(handshakeArgument);
+
 /** The lowercase hex SHA-256 of the DER form of a PEM certificate. */
 export function certificateSha256(pem: string): string {
   return createHash("sha256").update(new X509Certificate(pem).raw).digest("hex");
@@ -26,9 +35,8 @@ const nodeFileSystem: HandshakeFileSystem = { fstatSync, writeSync, closeSync };
 
 /**
  * Writes the handshake as one line of JSON to the pipe on file descriptor 3,
- * and closes the pipe. It refuses a descriptor that is not a pipe: without the
- * native app, the descriptor can be a file that Electron opened, and the
- * tokens must go nowhere else. The error messages carry no token.
+ * and closes the pipe. It refuses a descriptor that is not a pipe, as a second
+ * check after `isHandshakeRequested`. The error messages carry no token.
  */
 export function writePipeHandshake(
   handshake: PipeHandshake,

@@ -11,18 +11,20 @@ import { buildVersionInitializable } from "../../features/vars/build-version/com
 import freelensProxyPortInjectable from "../freelens-proxy/freelens-proxy-port.injectable";
 import freelensProxyTokenInjectable from "../freelens-proxy/freelens-proxy-token.injectable";
 import isHeadlessSidecarInjectable from "../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
+import commandLineArgumentsInjectable from "../utils/command-line-arguments.injectable";
 import randomBytesInjectable from "../utils/random-bytes.injectable";
 import controlChannelHandlersInjectable from "./control-channel-handlers.injectable";
 import { controlHost, startControlServer } from "./control-server";
 import nativeBridgeServerInjectable from "./native-bridge-server.injectable";
-import { certificateSha256 } from "./pipe-handshake";
+import { certificateSha256, handshakeArgument, isHandshakeRequested } from "./pipe-handshake";
 import { protocolVersion } from "./protocol";
 import writePipeHandshakeInjectable from "./write-pipe-handshake.injectable";
 
 /**
  * Starts the control channel of the headless sidecar once the application is
  * loaded, and hands its port and token, with the port, token and certificate
- * of freelens-proxy, to the native app over the pipe on file descriptor 3.
+ * of freelens-proxy, to the native app over the pipe on file descriptor 3 when
+ * the native app asks for it with `--handshake-fd=3`.
  */
 const startNativeBridgeInjectable = getInjectable({
   id: "start-native-bridge",
@@ -46,6 +48,13 @@ const startNativeBridgeInjectable = getInjectable({
       di.inject(nativeBridgeServerInjectable).server = server;
       logger.info(`[NATIVE-BRIDGE]: control channel listens on ${controlHost}:${server.port}`);
 
+      if (!isHandshakeRequested(di.inject(commandLineArgumentsInjectable))) {
+        // Started by hand, for example to read its log: no one reads a handshake.
+        logger.warn(`[NATIVE-BRIDGE]: started without ${handshakeArgument}, so no handshake is written`);
+
+        return;
+      }
+
       try {
         di.inject(writePipeHandshakeInjectable)({
           type: "sidecar-ready",
@@ -59,8 +68,8 @@ const startNativeBridgeInjectable = getInjectable({
         });
         logger.info("[NATIVE-BRIDGE]: wrote the handshake to the native app");
       } catch (error) {
-        // Without the pipe no one can connect, but the sidecar keeps running,
-        // for example when someone starts it by hand to read its log.
+        // Without the handshake no one can connect, but the sidecar keeps
+        // running, so that its log shows the error.
         logger.error(
           `[NATIVE-BRIDGE]: cannot write the handshake: ${error instanceof Error ? error.message : String(error)}`,
         );

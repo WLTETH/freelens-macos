@@ -22,6 +22,7 @@ import freelensProxyPortInjectable from "../freelens-proxy/freelens-proxy-port.i
 import freelensProxyTokenInjectable from "../freelens-proxy/freelens-proxy-token.injectable";
 import { getDiForUnitTesting } from "../getDiForUnitTesting";
 import isHeadlessSidecarInjectable from "../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
+import commandLineArgumentsInjectable from "../utils/command-line-arguments.injectable";
 import { testCertificate, testCertificateSha256 } from "./__tests__/test-certificate";
 import nativeBridgeServerInjectable from "./native-bridge-server.injectable";
 import { decodeFrame, decodePipeHandshake, type Frame, type PipeHandshake } from "./protocol";
@@ -89,6 +90,7 @@ describe("starting the native bridge", () => {
     di.override(writePipeHandshakeInjectable, () => (handshake) => {
       handshakes.push(handshake);
     });
+    di.override(commandLineArgumentsInjectable, () => ["/path/to/Freelens", "--handshake-fd=3"]);
     di.inject(freelensProxyPortInjectable).set(49153);
 
     runInAction(() => {
@@ -178,6 +180,26 @@ describe("starting the native bridge", () => {
       await expect(client.opened).rejects.toThrow("401");
     });
   });
+
+  it.each([[[]], [["--handshake-fd=4"]], [["--handshake-fd"]]])(
+    "writes no handshake, and keeps the control channel, without --handshake-fd=3 in %j",
+    async (args) => {
+      const warn = vi.fn();
+      const { loggerInjectionToken } = await import("@freelensapp/logger");
+
+      di.override(isHeadlessSidecarInjectable, () => true);
+      di.override(commandLineArgumentsInjectable, () => ["/path/to/Freelens", ...args]);
+      di.override(loggerInjectionToken, () => ({ info: vi.fn(), warn, error, debug: vi.fn() }) as never);
+
+      await di.inject(startNativeBridgeInjectable).run();
+
+      expect(handshakes).toEqual([]);
+      expect(warn.mock.calls).toEqual([
+        ["[NATIVE-BRIDGE]: started without --handshake-fd=3, so no handshake is written"],
+      ]);
+      expect(di.inject(nativeBridgeServerInjectable).server).toBeDefined();
+    },
+  );
 
   it("keeps running and logs no token when the handshake cannot be written", async () => {
     di.override(isHeadlessSidecarInjectable, () => true);

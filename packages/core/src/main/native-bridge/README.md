@@ -9,11 +9,13 @@ start the control channel.
 ## Start
 
 When the application is loaded, the sidecar starts the control channel on
-`127.0.0.1` with a port the system picks and a token of 32 random bytes. It
-then writes the handshake to file descriptor 3 and closes it. It writes only
-when file descriptor 3 is a pipe: without the native app, the descriptor can be
-a file that Electron opened. When it cannot write, it logs the error, without
-the token, and keeps running.
+`127.0.0.1` with a port the system picks and a token of 32 random bytes. When
+it was started with the argument `--handshake-fd=3`, it then writes the
+handshake to file descriptor 3 and closes it. Without the argument it writes
+nothing: file descriptor 3 is then whatever the process opened first, which can
+be a pipe of libuv or Chromium. It also writes only when file descriptor 3 is a
+pipe. When it cannot write, it logs the error, without the token, and keeps
+running.
 
 ## Channels
 

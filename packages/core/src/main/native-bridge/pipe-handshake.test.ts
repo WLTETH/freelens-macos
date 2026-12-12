@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { testCertificate, testCertificateSha256 } from "./__tests__/test-certificate";
-import { certificateSha256, writePipeHandshake } from "./pipe-handshake";
+import { certificateSha256, isHandshakeRequested, writePipeHandshake } from "./pipe-handshake";
 import { decodePipeHandshake } from "./protocol";
 
 import type { Mock } from "vitest";
@@ -99,5 +99,15 @@ describe("the certificate digest", () => {
     expect(() =>
       decodePipeHandshake(JSON.stringify({ ...handshake, proxy: { ...handshake.proxy, certificateSha256: digest } })),
     ).not.toThrow();
+  });
+});
+
+describe("the request for the handshake", () => {
+  it("is the argument --handshake-fd=3", () => {
+    expect(isHandshakeRequested(["/path/to/Freelens", "--handshake-fd=3"])).toBe(true);
+  });
+
+  it.each([[[]], [["--handshake-fd=4"]], [["--handshake-fd", "3"]], [["--handshake-fd=03"]]])("is not %j", (args) => {
+    expect(isHandshakeRequested(["/path/to/Freelens", ...args])).toBe(false);
   });
 });
