@@ -63,7 +63,11 @@ public func defaultKubeOrder<T: KubeObject>(_ lhs: T, _ rhs: T) -> Bool {
 extension Sequence {
   /// Sorts with `areInIncreasingOrder`, keeping the order of elements that compare equal.
   func stableSorted(by areInIncreasingOrder: (Element, Element) -> Bool) -> [Element] {
-    enumerated().sorted { lhs, rhs in
+    let elements = Array(self)
+    // A list from the API server is mostly in order already: one pass finds out.
+    if zip(elements, elements.dropFirst()).allSatisfy({ !areInIncreasingOrder($1, $0) }) { return elements }
+
+    return elements.enumerated().sorted { lhs, rhs in
       if areInIncreasingOrder(lhs.element, rhs.element) { return true }
       if areInIncreasingOrder(rhs.element, lhs.element) { return false }
       return lhs.offset < rhs.offset

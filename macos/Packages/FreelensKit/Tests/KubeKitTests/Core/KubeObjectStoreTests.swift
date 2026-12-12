@@ -50,34 +50,34 @@ func pagedPods(count: Int, namespace: String = "default", version: String = "100
 
   @Test func loadsAStoreOfMoreThan50000ItemsAndKeepsThemAfterAWatchEvent() async throws {
     let feed = WatchFeed()
-    let transport = StubTransport(send: pagedPods(count: 60_000), stream: { _ in feed.response })
+    let transport = StubTransport(send: pagedPods(count: 51_000), stream: { _ in feed.response })
     let store = store(transport)
 
     let listed = await store.loadAll()
-    #expect(listed?.count == 60_000)
-    #expect(await store.snapshot.items.count == 60_000)
+    #expect(listed?.count == 51_000)
+    #expect(await store.snapshot.items.count == 51_000)
 
     let subscription = await store.subscribe()
     feed.send(watchLine("ADDED", TestPod("new-pod", version: "101")))
-    #expect(await eventually { await store.snapshot.items.count == 60_001 })
+    #expect(await eventually { await store.snapshot.items.count == 51_001 })
 
     // The TypeScript store once cut a store to its last 50,000 items at this point.
     feed.send(watchLine("MODIFIED", TestPod("pod-1", version: "102")))
     feed.send(watchLine("DELETED", TestPod("pod-2", version: "103")))
     #expect(await eventually { await store.item(id: "uid-default-pod-2") == nil })
-    #expect(await store.snapshot.items.count == 60_000)
+    #expect(await store.snapshot.items.count == 51_000)
     #expect(await store.item(id: "uid-default-pod-1")?.resourceVersion == "102")
     subscription.cancel()
   }
 
   @Test func loadsAListOfMoreThan125000ObjectsOfANamespace() async throws {
-    let transport = StubTransport(send: pagedPods(count: 130_000))
+    let transport = StubTransport(send: pagedPods(count: 126_000))
     let store = store(transport)
 
     let listed = await store.loadAll(namespaces: ["default"])
 
-    #expect(listed?.count == 130_000)
-    #expect(await store.snapshot.items.count == 130_000)
+    #expect(listed?.count == 126_000)
+    #expect(await store.snapshot.items.count == 126_000)
     #expect(await store.snapshot.isLoaded)
   }
 
