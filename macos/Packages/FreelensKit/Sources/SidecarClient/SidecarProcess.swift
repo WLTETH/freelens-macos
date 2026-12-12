@@ -1,0 +1,283 @@
+/**
+ * Copyright (c) Freelens Authors. All rights reserved.
+ * Licensed under MIT License. See LICENSE in root directory for more information.
+ */
+
+import Darwin
+import Foundation
+import Synchronization
+
+/// How to start the sidecar.
+public struct SidecarLaunchConfiguration: Sendable {
+  public var executableURL: URL
+  public var arguments: [String]
+  /// The environment of the sidecar. `nil` passes the environment of the app.
+  /// Never put a secret here: the protocol keeps tokens out of the environment.
+  public var environment: [String: String]?
+  /// How long the sidecar has to write the pipe handshake.
+  public var handshakeTimeout: Duration
+  /// How long the sidecar has to exit after SIGTERM before it gets SIGKILL.
+  public var terminationGracePeriod: Duration
+
+  public init(
+    executableURL: URL, arguments: [String] = [], environment: [String: String]? = nil,
+    handshakeTimeout: Duration = .seconds(30), terminationGracePeriod: Duration = .seconds(5)
+  ) {
+    self.executableURL = executableURL
+    self.arguments = arguments
+    self.environment = environment
+    self.handshakeTimeout = handshakeTimeout
+    self.terminationGracePeriod = terminationGracePeriod
+  }
+}
+
+/// A running sidecar process. It starts in a process group of its own, with the write
+/// end of a pipe on file descriptor 3 and no other descriptor of the app.
+public final class SidecarProcess: Sendable {
+  /// The file descriptor of the pipe that carries the handshake, in the sidecar.
+  public static let handshakeDescriptor: Int32 = 3
+  /// The longest handshake line the client reads.
+  static let maxHandshakeBytes = 64 * 1024
+
+  private struct ExitState {
+    var status: Int32?
+    var waiters: [CheckedContinuation<Int32, Never>] = []
+  }
+
+  public let pid: pid_t
+  private let gracePeriod: Duration
+  private let exitState = Mutex(ExitState())
+
+  private init(pid: pid_t, gracePeriod: Duration) {
+    self.pid = pid
+    self.gracePeriod = gracePeriod
+  }
+
+  /// Starts the sidecar and waits for its pipe handshake.
+  public static func launch(_ configuration: SidecarLaunchConfiguration) async throws -> (
+    SidecarProcess, PipeHandshake
+  ) {
+    let (readEnd, writeEnd) = try makePipe()
+    let process: SidecarProcess
+
+    do {
+      process = try spawn(configuration, handshakeWriteEnd: writeEnd)
+    } catch {
+      close(readEnd)
+      close(writeEnd)
+      throw error
+    }
+
+    // Only the sidecar may hold the write end, or the read below never sees EOF.
+    close(writeEnd)
+    process.watchExit()
+
+    do {
+      // Stopping the caller stops the sidecar, which closes the pipe and ends the read.
+      let line = try await withTaskCancellationHandler {
+        try await readHandshakeLine(from: readEnd, timeout: configuration.handshakeTimeout)
+      } onCancel: {
+        process.terminate()
+      }
+
+      do {
+        return (process, try PipeHandshake.decode(line))
+      } catch {
+        throw SidecarClientError.invalidHandshake(error)
+      }
+    } catch SidecarClientError.closed {
+      // The pipe closed without a handshake, most likely because the sidecar exited.
+      if let status = try? await withDeadline(.seconds(1), { await process.waitForExit() }) {
+        throw SidecarClientError.sidecarExited(status: status)
+      }
+      process.terminate()
+      throw SidecarClientError.handshakeFailed("The sidecar closed the handshake pipe without a handshake")
+    } catch {
+      process.terminate()
+      throw error
+    }
+  }
+
+  /// The raw `waitpid` status, once the process exited.
+  public var exitStatus: Int32? { exitState.withLock { $0.status } }
+
+  /// Waits until the process exited and returns its raw `waitpid` status.
+  public func waitForExit() async -> Int32 {
+    await withCheckedContinuation { continuation in
+      let status = exitState.withLock { state -> Int32? in
+        if state.status == nil { state.waiters.append(continuation) }
+        return state.status
+      }
+      if let status { continuation.resume(returning: status) }
+    }
+  }
+
+  /// Sends SIGTERM to the process group of the sidecar, and SIGKILL after the grace
+  /// period if it is still running.
+  public func terminate() {
+    guard exitStatus == nil else { return }
+    signalGroup(SIGTERM)
+
+    let gracePeriod = gracePeriod
+    Task { [self] in
+      try? await Task.sleep(for: gracePeriod)
+      if exitStatus == nil { signalGroup(SIGKILL) }
+    }
+  }
+
+  private func signalGroup(_ signal: Int32) {
+    // The sidecar leads its own process group, so this also reaches its children.
+    if killpg(pid, signal) != 0 { kill(pid, signal) }
+  }
+
+  private func watchExit() {
+    let pid = pid
+    let thread = Thread { [self] in
+      var status: Int32 = 0
+      while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+      let waiters = exitState.withLock { state in
+        state.status = status
+        defer { state.waiters = [] }
+        return state.waiters
+      }
+      for waiter in waiters { waiter.resume(returning: status) }
+    }
+    thread.name = "SidecarProcess.waitpid"
+    thread.start()
+  }
+
+  private static func makePipe() throws -> (Int32, Int32) {
+    var descriptors: [Int32] = [0, 0]
+    guard pipe(&descriptors) == 0 else {
+      throw SidecarClientError.launchFailed("pipe failed: \(String(cString: strerror(errno)))")
+    }
+
+    // Move both ends above the standard and handshake descriptors, close-on-exec, so
+    // that `dup2` onto descriptor 3 never meets one of them.
+    var moved: [Int32] = []
+    for descriptor in descriptors {
+      let copy = fcntl(descriptor, F_DUPFD_CLOEXEC, 10)
+      close(descriptor)
+      guard copy >= 0 else {
+        moved.forEach { close($0) }
+        throw SidecarClientError.launchFailed("fcntl failed: \(String(cString: strerror(errno)))")
+      }
+      moved.append(copy)
+    }
+    return (moved[0], moved[1])
+  }
+
+  private static func spawn(
+    _ configuration: SidecarLaunchConfiguration, handshakeWriteEnd: Int32
+  ) throws -> SidecarProcess {
+    var fileActions: posix_spawn_file_actions_t?
+    var attributes: posix_spawnattr_t?
+    posix_spawn_file_actions_init(&fileActions)
+    posix_spawnattr_init(&attributes)
+    defer {
+      posix_spawn_file_actions_destroy(&fileActions)
+      posix_spawnattr_destroy(&attributes)
+    }
+
+    // Close every descriptor of the app in the sidecar except the ones named here.
+    posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
+    posix_spawn_file_actions_addinherit_np(&fileActions, 1)
+    posix_spawn_file_actions_addinherit_np(&fileActions, 2)
+    posix_spawn_file_actions_adddup2(&fileActions, handshakeWriteEnd, handshakeDescriptor)
+
+    var defaultSignals = sigset_t()
+    var noSignals = sigset_t()
+    sigfillset(&defaultSignals)
+    sigemptyset(&noSignals)
+    posix_spawnattr_setsigdefault(&attributes, &defaultSignals)
+    posix_spawnattr_setsigmask(&attributes, &noSignals)
+    posix_spawnattr_setpgroup(&attributes, 0)
+    posix_spawnattr_setflags(
+      &attributes,
+      Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
+
+    let path = configuration.executableURL.path
+    let argv = [path] + configuration.arguments
+    let environment =
+      configuration.environment ?? ProcessInfo.processInfo.environment
+    let envp = environment.map { "\($0.key)=\($0.value)" }
+
+    var pid: pid_t = 0
+    let result = withCStrings(argv) { argvPointers in
+      withCStrings(envp) { envPointers in
+        posix_spawn(&pid, path, &fileActions, &attributes, argvPointers, envPointers)
+      }
+    }
+
+    guard result == 0 else {
+      throw SidecarClientError.launchFailed("posix_spawn \(path): \(String(cString: strerror(result)))")
+    }
+
+    return SidecarProcess(pid: pid, gracePeriod: configuration.terminationGracePeriod)
+  }
+
+  private static func withCStrings<R>(
+    _ strings: [String], _ body: (UnsafePointer<UnsafeMutablePointer<CChar>?>) -> R
+  ) -> R {
+    var pointers = strings.map { strdup($0) }
+    pointers.append(nil)
+    defer { pointers.forEach { free($0) } }
+    return pointers.withUnsafeBufferPointer { body($0.baseAddress!) }
+  }
+
+  /// Reads one line from `descriptor` and closes it. Throws `closed` at EOF without
+  /// data, and `timeout` when the line does not come in time.
+  static func readHandshakeLine(from descriptor: Int32, timeout: Duration) async throws -> Data {
+    try await withCheckedThrowingContinuation { continuation in
+      let thread = Thread {
+        continuation.resume(with: Result { try readLineBlocking(from: descriptor, timeout: timeout) })
+        close(descriptor)
+      }
+      thread.name = "SidecarProcess.handshake"
+      thread.start()
+    }
+  }
+
+  private static func readLineBlocking(from descriptor: Int32, timeout: Duration) throws -> Data {
+    let deadline = ContinuousClock.now + timeout
+    var line = Data()
+    var buffer = [UInt8](repeating: 0, count: 4096)
+
+    while true {
+      let remaining = ContinuousClock.now.duration(to: deadline)
+      guard remaining > .zero else { throw SidecarClientError.timeout }
+
+      let milliseconds = remaining.components.seconds * 1000 + remaining.components.attoseconds / 1_000_000_000_000_000
+      var pollDescriptor = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+      let ready = poll(&pollDescriptor, 1, Int32(clamping: max(milliseconds, 1)))
+
+      if ready < 0 {
+        if errno == EINTR { continue }
+        throw SidecarClientError.launchFailed("poll failed: \(String(cString: strerror(errno)))")
+      }
+      if ready == 0 { continue }
+
+      let count = read(descriptor, &buffer, buffer.count)
+      if count < 0 {
+        if errno == EINTR || errno == EAGAIN { continue }
+        throw SidecarClientError.launchFailed("read failed: \(String(cString: strerror(errno)))")
+      }
+      if count == 0 {
+        // EOF: the sidecar closed the pipe. A handshake without a newline still counts.
+        guard !line.isEmpty else { throw SidecarClientError.closed(code: nil) }
+        return line
+      }
+
+      let chunk = buffer[0..<count]
+      if let newline = chunk.firstIndex(of: UInt8(ascii: "\n")) {
+        line.append(contentsOf: chunk[..<newline])
+        return line
+      }
+      line.append(contentsOf: chunk)
+
+      guard line.count <= maxHandshakeBytes else {
+        throw SidecarClientError.handshakeFailed("The handshake line is longer than \(maxHandshakeBytes) bytes")
+      }
+    }
+  }
+}
