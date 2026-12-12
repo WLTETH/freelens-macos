@@ -9,7 +9,7 @@ Version 1. The Swift app and the sidecar (the headless Electron main process) us
 
 ## Handshake over the pipe
 
-The Swift app starts the sidecar with an inherited pipe on file descriptor 3. The sidecar writes one line of JSON (`handshake-pipe.json`), then closes the pipe. The sidecar never puts the tokens in argv, in the environment, or in a log.
+The Swift app starts the sidecar with an inherited pipe on file descriptor 3, and with the argument `--handshake-fd=3`. The sidecar writes one line of JSON (`handshake-pipe.json`), then closes the pipe. Without the argument, the sidecar writes no handshake, because file descriptor 3 can then belong to something the process opened itself. The argument holds no secret. The sidecar never puts the tokens in argv, in the environment, or in a log.
 
 | Field                           | Meaning                                                                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
