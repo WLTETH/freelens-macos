@@ -9,8 +9,10 @@
 #
 # Run it after `pnpm build` and `node freelens/node_modules/electron/install.js`
 # (macos/scripts/smoke.sh does both), and before `xcodebuild`: the build phase
-# is a plain copy of macos/.build/sidecar/Freelens Sidecar.app, because the
-# Xcode script sandbox can neither run pnpm nor create a bundle.
+# is a plain copy of macos/sidecar/Freelens Sidecar.app, because the
+# Xcode script sandbox can neither run pnpm nor create a bundle. macos/sidecar
+# is a tracked folder that holds only a .gitignore, so that the build phase
+# always has a folder to copy; the app then has no sidecar until this script ran.
 #
 # The sidecar is a copy of Electron.app whose Resources/app holds freelens/static
 # (entry static/build/sidecar.js) and the production node_modules, and whose
@@ -23,7 +25,7 @@ set -eu
 PATH="$PATH:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin"
 
 SRCROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PREPARED="$SRCROOT/.build/sidecar/Freelens Sidecar.app"
+PREPARED="$SRCROOT/sidecar/Freelens Sidecar.app"
 
 fail() {
   echo "error: bundle-sidecar: $1" >&2
@@ -38,6 +40,7 @@ TEMP="$SRCROOT/.build/sidecar-work"
 DEPLOY="$TEMP/deploy"
 DEST="$PREPARED"
 RESOURCES="$(dirname "$DEST")"
+STAMP_FILE="$SRCROOT/.build/sidecar-stamp"
 
 [ -f "$BUILD/sidecar.js" ] || fail "freelens/static/build/sidecar.js is missing (run pnpm build)"
 [ -d "$ELECTRON_APP" ] || fail "the Electron binary is missing (run node freelens/node_modules/electron/install.js)"
@@ -64,7 +67,7 @@ STAMP="$(
     shasum "$0"
   } | shasum | cut -d' ' -f1
 )"
-if [ -d "$DEST" ] && [ "$(cat "$RESOURCES/stamp" 2>/dev/null || true)" = "$STAMP" ]; then
+if [ -d "$DEST" ] && [ "$(cat "$STAMP_FILE" 2>/dev/null || true)" = "$STAMP" ]; then
   echo "bundle-sidecar: up to date"
   exit 0
 fi
@@ -93,8 +96,8 @@ ditto "$DEPLOY/node_modules" "$APP/node_modules"
 
 # The workspace packages are inlined into the bundle and never required at run time.
 rm -rf "$APP/node_modules/@freelensapp" "$APP/node_modules/.pnpm"/@freelensapp+*
-# Native modules load the prebuild of this machine only. Xcode strips the unsigned
-# binaries it copies, and fails on those of other platforms.
+# Native modules load the prebuild of this machine only; the others are dead weight,
+# and the unsigned ones are not signed with the rest of the app.
 case "$(uname -m)" in
   arm64) PLATFORM_ARCH=darwin-arm64 ;;
   *) PLATFORM_ARCH=darwin-x64 ;;
@@ -127,5 +130,5 @@ codesign --force --deep --sign - "$STAGE" >&2
 mkdir -p "$RESOURCES"
 rm -rf "$DEST"
 mv "$STAGE" "$DEST"
-echo "$STAMP" >"$RESOURCES/stamp"
+echo "$STAMP" >"$STAMP_FILE"
 echo "bundle-sidecar: prepared $DEST"

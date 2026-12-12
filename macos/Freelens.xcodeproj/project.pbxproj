@@ -12,7 +12,7 @@
 		A00000000000000000000103 /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000203 /* DesignSystem */; };
 		A00000000000000000000104 /* AppFeatures in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000204 /* AppFeatures */; };
 		A00000000000000000000105 /* ExtensionBridge in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000205 /* ExtensionBridge */; };
-		A00000000000000000000106 /* Freelens Sidecar.app in Copy Sidecar */ = {isa = PBXBuildFile; fileRef = A00000000000000000000305 /* Freelens Sidecar.app */; };
+		A00000000000000000000106 /* sidecar in Copy Sidecar */ = {isa = PBXBuildFile; fileRef = A00000000000000000000305 /* sidecar */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -30,7 +30,7 @@
 		A00000000000000000000302 /* FreelensAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FreelensAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000303 /* FreelensKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FreelensKit; path = Packages/FreelensKit; sourceTree = "<group>"; };
 		A00000000000000000000304 /* bundle-sidecar.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "bundle-sidecar.sh"; sourceTree = "<group>"; };
-		A00000000000000000000305 /* Freelens Sidecar.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; name = "Freelens Sidecar.app"; path = ".build/sidecar/Freelens Sidecar.app"; sourceTree = SOURCE_ROOT; };
+		A00000000000000000000305 /* sidecar */ = {isa = PBXFileReference; lastKnownFileType = folder; path = sidecar; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -76,7 +76,7 @@
 				A00000000000000000000312 /* FreelensAppTests */,
 				A00000000000000000000303 /* FreelensKit */,
 				A00000000000000000000304 /* bundle-sidecar.sh */,
-				A00000000000000000000305 /* Freelens Sidecar.app */,
+				A00000000000000000000305 /* sidecar */,
 				A00000000000000000000502 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -207,10 +207,10 @@
 		A00000000000000000000431 /* Copy Sidecar */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
-			dstPath = sidecar;
+			dstPath = "";
 			dstSubfolderSpec = 7;
 			files = (
-				A00000000000000000000106 /* Freelens Sidecar.app in Copy Sidecar */,
+				A00000000000000000000106 /* sidecar in Copy Sidecar */,
 			);
 			name = "Copy Sidecar";
 			runOnlyForDeploymentPostprocessing = 0;
