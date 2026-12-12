@@ -1,0 +1,79 @@
+# Native bridge
+
+The sidecar side of the control channel between the native macOS app and the
+headless sidecar. The wire protocol is in `macos/contract/protocol.md`; this
+file says which channels the sidecar has and how the sidecar lives and ends.
+Everything here runs in the headless sidecar only. The Electron app does not
+start the control channel.
+
+## Start
+
+When the application is loaded, the sidecar starts the control channel on
+`127.0.0.1` with a port the system picks and a token of 32 random bytes. It
+then writes the handshake to file descriptor 3 and closes it. It writes only
+when file descriptor 3 is a pipe: without the native app, the descriptor can be
+a file that Electron opened. When it cannot write, it logs the error, without
+the token, and keeps running.
+
+## Channels
+
+A `request`, `message` or `subscribe` frame names a channel. The sidecar looks
+for it in this order.
+
+**Request:**
+
+1. a channel of the native bridge (below);
+2. a typed request channel or sync request channel of main, which gets the
+   `payload` as its request;
+3. a handler of `ipcMain.handle`, such as `cluster:shell-api`. Such a handler
+   takes a list of arguments: the elements of `payload` when it is an array,
+   or else `payload` alone. For example, `cluster:shell-api` takes
+   `["<cluster id>", "<tab id>"]`.
+
+Anything else gets `channel-not-found`.
+
+**Message:** the typed message channel listeners of the name, which get the
+`payload`, or else the `ipcMain.on` listeners of the name, which get the
+arguments as above. With neither, the app gets an `error` frame with
+`channel-not-found`.
+
+**Subscription:** a channel of the native bridge, or else any channel name. For
+any channel name, the subscription gets each message that main sends on it: an
+`event` with the message of a typed message channel, or an `event` with the
+list of arguments of a `broadcastMessage`, such as
+`cluster:<id>:connection-update`. The sidecar cannot know beforehand which
+names main sends on, so it accepts every name except the empty one.
+
+Every answer and every event is plain JSON: the sidecar turns observables into
+plain data. A result of `undefined` is `null`.
+
+### Channels of the native bridge
+
+| Channel                  | Frame     | Payload or event                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `catalog-entities`       | subscribe | All catalog entities of main, as the renderer gets them, at once and on each change.                                                                                                                                                                                                                                                                                               |
+| `application-menu`       | subscribe | The top-level menus of the application menu, at once and on each change. An item has `kind`: `submenu` (`id`, `label`, optional `role`, `children`), `action` (`id`, optional `label`, `shortcut`, `visible: false`), `os-action` (`role`, optional `label`, `shortcut`, `visible: false`) or `separator`. A role is an Electron menu role and a shortcut an Electron accelerator. |
+| `application-menu:click` | request   | `{ "id": "<id of an action item>" }`. Runs the action and answers `null`.                                                                                                                                                                                                                                                                                                          |
+| `tray-menu`              | subscribe | The visible items of the tray menu as a flat list in their order, at once and on each change. An item has `id`, `parentId` (`null` at the top), `enabled`, and optional `label`, `tooltip` and `separator`.                                                                                                                                                                        |
+| `tray-menu:click`        | request   | `{ "id": "<id of a tray item>" }`. Runs the action of an enabled item and answers `null`.                                                                                                                                                                                                                                                                                          |
+
+To add a channel of the native bridge, register an injectable of
+`nativeBridgeChannelInjectionToken`.
+
+## End
+
+The sidecar ends with the native app:
+
+- on SIGTERM, SIGINT or SIGHUP;
+- when its parent process changes, which means that the native app is gone,
+  even when it was killed outright. It checks every second.
+
+Then it sends SIGHUP to the shells of the terminal, quits as the Electron app
+does, closing the control channel with 4500, and exits anyway after 4 seconds,
+before the native app sends SIGKILL. node-pty starts each shell in a session of
+its own, so the shells are not in the process group that the native app
+signals; the sidecar stops them itself, before it quits and before it exits on
+an uncaught exception.
+
+An uncaught exception writes one line to standard error synchronously and
+exits with code 1.
