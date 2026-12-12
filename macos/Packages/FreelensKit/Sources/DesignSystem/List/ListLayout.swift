@@ -58,6 +58,8 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
   let state: ListLoadState
   let columns: [ListColumn<Item>]
   let searchFilters: [SearchFilter<Item>]
+  let searchPrompt: String
+  let info: AnyView?
   let isConfigurable: Bool
   let defaultHiddenColumns: Set<String>
   let rowName: (Item) -> String
@@ -77,12 +79,16 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
   ///   - items: Every item of the list; the layout searches and sorts them.
   ///   - searchFilters: The texts of an item that the search looks at. Without filters, the list
   ///     has no search field.
+  ///   - searchPrompt: The placeholder of the search field, such as "Search Pods...".
+  ///   - info: Notices next to the count, such as load errors or the limit of shown events. They
+  ///     show in a line above the rows.
   ///   - isConfigurable: Offers the Columns menu, which hides and shows columns.
   ///   - defaultHiddenColumns: The columns hidden until the user chooses otherwise.
   ///   - rowName: The name of an item in the remove question.
   public init(
     title: String, tableId: String, items: [Item], state: ListLoadState, columns: [ListColumn<Item>],
-    searchFilters: [SearchFilter<Item>] = [], search: Binding<String>, sort: Binding<ListSortParams>,
+    searchFilters: [SearchFilter<Item>] = [], searchPrompt: String = defaultSearchPrompt, info: AnyView? = nil,
+    search: Binding<String>, sort: Binding<ListSortParams>,
     hiddenColumns: Binding<HiddenColumns>, isConfigurable: Bool = false, defaultHiddenColumns: Set<String> = [],
     selection: Binding<Set<Item.ID>>, detailItem: Binding<Item.ID?>, rowName: @escaping (Item) -> String,
     actions: ListActions<Item> = ListActions(), confirm: ConfirmPresenter
@@ -93,6 +99,8 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
     self.state = state
     self.columns = columns
     self.searchFilters = searchFilters
+    self.searchPrompt = searchPrompt
+    self.info = info
     self.isConfigurable = isConfigurable
     self.defaultHiddenColumns = defaultHiddenColumns
     self.rowName = rowName
@@ -145,7 +153,17 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
       .overlay { emptyState(isEmpty: shown.isEmpty) }
       .navigationTitle(title)
       .navigationSubtitle(ListSummary.text(total: items.count, shown: shown.count, isFiltered: isFiltered))
-      .modifier(SearchModifier(isOn: !searchFilters.isEmpty, search: $search))
+      .safeAreaInset(edge: .top, spacing: 0) {
+        if let info {
+          info
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+      }
+      .modifier(SearchModifier(isOn: !searchFilters.isEmpty, prompt: searchPrompt, search: $search))
       .toolbar { toolbarContent(selected: selected) }
       .onDeleteCommand(perform: actions.remove != nil && !selected.isEmpty ? { requestRemove(selected) } : nil)
       .onAppear {
@@ -297,13 +315,17 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
   }
 }
 
+/// The placeholder of the search field when the list names none, as in the Electron app.
+public let defaultSearchPrompt = "Search..."
+
 struct SearchModifier: ViewModifier {
   let isOn: Bool
+  let prompt: String
   @Binding var search: String
 
   func body(content: Content) -> some View {
     if isOn {
-      content.searchable(text: $search, placement: .toolbar, prompt: "Search")
+      content.searchable(text: $search, placement: .toolbar, prompt: Text(prompt))
     } else {
       content
     }

@@ -58,7 +58,8 @@ struct ListLayoutPreview: View {
     let detailPod = items.first { $0.id == detail }
     ListLayout(
       title: "Pods", tableId: "workloads_pods", items: items, state: state, columns: columns,
-      searchFilters: [{ [$0.name, $0.namespace, $0.status] }], search: $search, sort: $sort,
+      searchFilters: [{ [$0.name, $0.namespace, $0.status] }], searchPrompt: "Search Pods...",
+      info: state == .loaded ? nil : AnyView(Text("Failed to load pods from namespace backend")), search: $search, sort: $sort,
       hiddenColumns: $hidden, isConfigurable: true, selection: $selection, detailItem: $detail,
       rowName: \.name,
       actions: ListActions(

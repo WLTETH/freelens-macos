@@ -75,3 +75,9 @@ import Testing
     #expect(ListSummary.text(total: 12, shown: 3, isFiltered: true) == "Filtered: 3 / 12")
   }
 }
+
+@Suite struct ListHeaderTests {
+  @Test func searchPromptDefaultsToTheElectronPlaceholder() {
+    #expect(defaultSearchPrompt == "Search...")
+  }
+}
