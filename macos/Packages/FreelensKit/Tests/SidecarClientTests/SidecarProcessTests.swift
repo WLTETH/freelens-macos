@@ -26,7 +26,8 @@ func isRunning(_ pid: pid_t) -> Bool {
 
 @Suite struct SidecarProcessTests {
   @Test func readsTheHandshakeFromDescriptor3() async throws {
-    let (process, handshake) = try await SidecarProcess.launch(fakeSidecar(#"{ tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#))
+    let (process, handshake) = try await SidecarProcess.launch(
+      fakeSidecar(#"{ tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#))
 
     #expect(handshake == (try Fixtures.handshake))
     #expect(isRunning(process.pid))
@@ -37,7 +38,8 @@ func isRunning(_ pid: pid_t) -> Bool {
   }
 
   @Test func readsAHandshakeWithoutNewlineAtEOF() async throws {
-    let (process, handshake) = try await SidecarProcess.launch(fakeSidecar(#"tr -d '\n' < "$1" >&3; exec 3>&-; exec sleep 30"#))
+    let (process, handshake) = try await SidecarProcess.launch(
+      fakeSidecar(#"tr -d '\n' < "$1" >&3; exec 3>&-; exec sleep 30"#))
     defer { process.terminate() }
 
     #expect(handshake == (try Fixtures.handshake))
@@ -50,7 +52,9 @@ func isRunning(_ pid: pid_t) -> Bool {
   }
 
   @Test func reportsAClosedPipeWithoutHandshake() async throws {
-    await #expect(throws: SidecarClientError.handshakeFailed("The sidecar closed the handshake pipe without a handshake")) {
+    await #expect(
+      throws: SidecarClientError.handshakeFailed("The sidecar closed the handshake pipe without a handshake")
+    ) {
       try await SidecarProcess.launch(fakeSidecar("exec 3>&-; exec sleep 30"))
     }
   }
@@ -64,7 +68,8 @@ func isRunning(_ pid: pid_t) -> Bool {
         fakeSidecar("echo $$ > '\(marker.path)'; exec sleep 30", handshakeTimeout: .milliseconds(300)))
     }
 
-    let pid = try #require(pid_t(String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+    let pid = try #require(
+      pid_t(String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
     for _ in 0..<50 where isRunning(pid) {
       try await Task.sleep(for: .milliseconds(20))
     }
@@ -72,8 +77,12 @@ func isRunning(_ pid: pid_t) -> Bool {
   }
 
   @Test func refusesAnInvalidHandshake() async throws {
-    await #expect(throws: SidecarClientError.invalidHandshake(FrameDecodeError(.unsupportedVersion, "Handshake version is not supported"))) {
-      try await SidecarProcess.launch(fakeSidecar(#"echo '{"type":"sidecar-ready","protocolVersion":2}' >&3; exec sleep 30"#))
+    await #expect(
+      throws: SidecarClientError.invalidHandshake(
+        FrameDecodeError(.unsupportedVersion, "Handshake version is not supported"))
+    ) {
+      try await SidecarProcess.launch(
+        fakeSidecar(#"echo '{"type":"sidecar-ready","protocolVersion":2}' >&3; exec sleep 30"#))
     }
   }
 
@@ -87,7 +96,8 @@ func isRunning(_ pid: pid_t) -> Bool {
 
     // The script exits without a handshake when it inherited the descriptor.
     let (process, _) = try await SidecarProcess.launch(
-      fakeSidecar("if [ -e /dev/fd/\(descriptor) ]; then exit 9; fi; tr -d '\\n' < \"$1\" >&3; exec 3>&-; exec sleep 30"))
+      fakeSidecar(
+        "if [ -e /dev/fd/\(descriptor) ]; then exit 9; fi; tr -d '\\n' < \"$1\" >&3; exec 3>&-; exec sleep 30"))
     process.terminate()
   }
 

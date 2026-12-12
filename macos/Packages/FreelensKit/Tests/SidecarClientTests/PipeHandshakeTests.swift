@@ -30,7 +30,8 @@ import Testing
     let handshake = try Fixtures.handshake
 
     #expect(handshake.protocolVersion == 1)
-    #expect(handshake.control == .init(host: "127.0.0.1", port: 49152, token: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"))
+    #expect(
+      handshake.control == .init(host: "127.0.0.1", port: 49152, token: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"))
     #expect(handshake.proxy.port == 49153)
     #expect(handshake.proxy.token == "dGVzdC1wcm94eS10b2tlbg")
     #expect(handshake.proxy.certificateSha256 == "3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b")
@@ -80,7 +81,9 @@ import Testing
     #expect(try decode(setting("proxy", "port", to: .number(Double(port)))).proxy.port == port)
   }
 
-  static let badHosts: [JSONValue] = [.string("0.0.0.0"), .string("localhost"), .string("::1"), .string("127.0.0.2"), .null]
+  static let badHosts: [JSONValue] = [
+    .string("0.0.0.0"), .string("localhost"), .string("::1"), .string("127.0.0.2"), .null,
+  ]
 
   @Test(arguments: badHosts)
   func rejectsAControlHostOtherThanLoopback(host: JSONValue) {

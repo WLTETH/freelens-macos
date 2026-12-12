@@ -95,10 +95,11 @@ import Testing
     await supervisor.start()
     let runs = Mutex(0)
     let seen = try await Self.states(of: supervisor) { state in
-      Self.isRunningState(state) && runs.withLock { count in
-        count += 1
-        return count == 2
-      }
+      Self.isRunningState(state)
+        && runs.withLock { count in
+          count += 1
+          return count == 2
+        }
     }
     await supervisor.stop()
 
@@ -147,7 +148,10 @@ import Testing
       if case .failed = state { true } else { false }
     }
 
-    #expect(seen.map(Self.label).filter { $0.hasPrefix("starting") } == ["starting 0", "starting 1", "starting 2", "starting 3"])
+    #expect(
+      seen.map(Self.label).filter { $0.hasPrefix("starting") } == [
+        "starting 0", "starting 1", "starting 2", "starting 3",
+      ])
     #expect(Self.label(seen.last!) == "failed sidecarExited(status: 512)")
   }
 
@@ -170,7 +174,10 @@ import Testing
   @Test func doublesTheDelayUpToTheMaximum() {
     let policy = RestartPolicy(initialDelay: .milliseconds(500), maxDelay: .seconds(3))
 
-    #expect((1...5).map(policy.delay(forAttempt:)) == [.milliseconds(500), .seconds(1), .seconds(2), .seconds(3), .seconds(3)])
+    #expect(
+      (1...5).map(policy.delay(forAttempt:)) == [
+        .milliseconds(500), .seconds(1), .seconds(2), .seconds(3), .seconds(3),
+      ])
     #expect(policy.delay(forAttempt: 1000) == .seconds(3))
   }
 }

@@ -62,7 +62,10 @@ import Testing
   }
 
   @Test func refusesChallengesOtherThanServerTrust() {
-    for method in [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodClientCertificate, NSURLAuthenticationMethodServerTrust] {
+    for method in [
+      NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodClientCertificate,
+      NSURLAuthenticationMethodServerTrust,
+    ] {
       let space = URLProtectionSpace(
         host: "127.0.0.1", port: 49153, protocol: NSURLProtectionSpaceHTTPS, realm: nil, authenticationMethod: method)
       let challenge = URLAuthenticationChallenge(

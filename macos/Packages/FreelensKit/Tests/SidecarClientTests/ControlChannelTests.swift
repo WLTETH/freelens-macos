@@ -26,7 +26,9 @@ import Testing
   @Test func sendsTheHelloFixtureAndReadsReady() async throws {
     let (channel, _, _) = try await openChannel()
 
-    #expect(channel.ready == .init(protocolVersion: 1, sidecarVersion: "2.0.0", capabilities: ["request", "message", "subscribe"]))
+    #expect(
+      channel.ready
+        == .init(protocolVersion: 1, sidecarVersion: "2.0.0", capabilities: ["request", "message", "subscribe"]))
     #expect(await !channel.isClosed)
   }
 

@@ -141,9 +141,11 @@ final class MockSidecarConnection: @unchecked Sendable {
     guard status == 101, let key = headers["sec-websocket-key"] else {
       let reason = status == 401 ? "Unauthorized" : "Refused"
       let response = "HTTP/1.1 \(status) \(reason)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-      connection.send(content: Data(response.utf8), completion: .contentProcessed { [connection] _ in
-        connection.cancel()
-      })
+      connection.send(
+        content: Data(response.utf8),
+        completion: .contentProcessed { [connection] _ in
+          connection.cancel()
+        })
       return
     }
 
