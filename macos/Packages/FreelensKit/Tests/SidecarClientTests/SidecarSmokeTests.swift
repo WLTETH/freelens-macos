@@ -35,7 +35,7 @@ private func realSidecar() throws -> (configuration: SidecarLaunchConfiguration,
   )
 }
 
-@Suite(.serialized, .enabled(if: sidecarApp != nil && holdFile == nil)) struct SidecarSmokeTests {
+@Suite(.enabled(if: sidecarApp != nil && holdFile == nil)) struct SidecarSmokeTests {
   @Test func handshakeRequestAndCertificatePin() async throws {
     let (configuration, directory) = try realSidecar()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -86,7 +86,18 @@ private func realSidecar() throws -> (configuration: SidecarLaunchConfiguration,
     let (process, _) = try await SidecarProcess.launch(configuration)
     process.terminate()
     _ = await process.waitForExit()
-    #expect(!isRunning(process.pid))
+
+    // The status can come before the leader is reaped, and a zombie still answers
+    // `kill(pid, 0)`. Wait for ESRCH, for the grace period plus a second.
+    var gone = false
+    for _ in 0..<110 {
+      if kill(process.pid, 0) == -1 && errno == ESRCH {
+        gone = true
+        break
+      }
+      try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(gone)
   }
 }
 
