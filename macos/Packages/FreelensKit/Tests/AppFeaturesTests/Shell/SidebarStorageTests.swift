@@ -40,3 +40,18 @@ import Testing
     #expect(SidebarStorage.scope(for: .cluster(id: "c1", page: "/pods")) == "c1")
   }
 }
+
+@MainActor
+@Suite struct ClusterSidebarSelectionTests {
+  @Test func selectsTheDeepestActiveItem() {
+    let nodes = SidebarTree.build([
+      SidebarTreeTests.item("workloads", order: 10),
+      SidebarTreeTests.item("pods", parent: "workloads", order: 1, active: true),
+      SidebarTreeTests.item("config", order: 20),
+      SidebarTreeTests.item("maps", parent: "config", order: 1),
+    ])
+    #expect(ClusterSidebarView.activeLeaf(in: nodes) == "pods")
+    #expect(ClusterSidebarView.find("maps", in: nodes)?.registration.parentId == "config")
+    #expect(ClusterSidebarView.find("nothing", in: nodes) == nil)
+  }
+}

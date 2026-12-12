@@ -27,87 +27,134 @@ public struct SidebarFavorites {
 
 /// The sidebar of a cluster: the cluster with its menu, then the tree of pages.
 ///
-/// A click on an item with children opens or closes them; the app keeps which items are open. A
-/// click on another item opens its page. Top-level items can be dragged to change their order.
+/// A click on an item with children opens or closes them; the app keeps which items are open, per
+/// cluster. A click on another item opens its page. The selection only shows the active page:
+/// the arrow keys move it without opening anything, and Return opens the selected item, as Tab
+/// and Return do on the links of the Electron sidebar. Top-level items can be dragged to change
+/// their order.
 struct ClusterSidebarView: View {
   let model: ShellModel
   let clusterId: String
+  @State private var selection: String?
   @State private var dropTarget: String?
 
-  private var expanded: [String: Bool] {
-    model.sidebarStorage.state(for: clusterId).expanded
-  }
-
-  private func toggleExpanded(_ id: String) {
-    model.sidebarStorage.toggleExpanded(id, in: clusterId)
-  }
-
   var body: some View {
-    let nodes = SidebarTree.build(model.clusterSidebarItems).filter(\.isShownInTree)
-    let rows = flatten(nodes, depth: 0)
+    let allNodes = SidebarTree.build(model.clusterSidebarItems)
+    let nodes = allNodes.filter(\.isShownInTree)
+    let active = Self.activeLeaf(in: nodes)
     VStack(spacing: 0) {
       SidebarClusterHeader(model: model, entity: model.entities[clusterId])
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-      List(selection: selection(rows: rows)) {
-        ForEach(rows, id: \.node.id) { row in
-          SidebarRow(
-            node: row.node, depth: row.depth, isExpanded: expanded[row.node.id] ?? false,
-            favorites: model.sidebarFavorites
-          )
-          .tag(row.node.id)
-          .modifier(TopLevelReorder(row: row, nodes: nodes, model: model, dropTarget: $dropTarget))
+      List(selection: $selection) {
+        ForEach(nodes) { node in
+          SidebarNodeView(model: model, scope: clusterId, node: node)
+            .modifier(
+              TopLevelReorder(
+                node: node, keys: allNodes.map(\.orderKey), model: model, dropTarget: $dropTarget))
         }
       }
       .listStyle(.sidebar)
+      .contextMenu(forSelectionType: String.self) { _ in
+      } primaryAction: { ids in
+        guard let id = ids.first, let node = Self.find(id, in: nodes) else { return }
+        open(node)
+      }
+    }
+    .onChange(of: active, initial: true) {
+      selection = active
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Cluster sidebar")
   }
 
-  /// The selection is the active page. Choosing an item with children opens or closes them instead.
-  private func selection(rows: [SidebarRow.Flat]) -> Binding<String?> {
-    Binding {
-      rows.last { $0.node.isActive && !$0.node.isExpandable }?.node.id
-    } set: { id in
-      guard let id, let row = rows.first(where: { $0.node.id == id }) else { return }
-      if row.node.isExpandable {
-        toggleExpanded(id)
-      } else {
-        row.node.registration.action()
-      }
+  private func open(_ node: SidebarNode) {
+    if node.isExpandable {
+      model.sidebarStorage.toggleExpanded(node.id, in: clusterId)
+    } else {
+      node.registration.action()
     }
   }
 
-  private func flatten(_ nodes: [SidebarNode], depth: Int) -> [SidebarRow.Flat] {
-    nodes.flatMap { node -> [SidebarRow.Flat] in
-      let row = SidebarRow.Flat(node: node, depth: depth)
-      guard node.isExpandable, expanded[node.id] ?? false else { return [row] }
-      return [row] + flatten(node.children.filter(\.isShownInTree), depth: depth + 1)
+  /// The deepest active item that the tree shows.
+  static func activeLeaf(in nodes: [SidebarNode]) -> String? {
+    for node in nodes where node.isShownInTree && node.isActive {
+      let shown = node.children.filter(\.isShownInTree)
+      return activeLeaf(in: shown) ?? node.id
+    }
+    return nil
+  }
+
+  static func find(_ id: String, in nodes: [SidebarNode]) -> SidebarNode? {
+    for node in nodes {
+      if node.id == id { return node }
+      if let found = find(id, in: node.children) { return found }
+    }
+    return nil
+  }
+}
+
+/// An item of the tree: a group that opens and closes, or a link that opens its page.
+struct SidebarNodeView: View {
+  let model: ShellModel
+  let scope: String
+  let node: SidebarNode
+
+  var body: some View {
+    if node.isExpandable {
+      DisclosureGroup(isExpanded: expanded) {
+        ForEach(node.children.filter(\.isShownInTree)) { child in
+          SidebarNodeView(model: model, scope: scope, node: child)
+        }
+      } label: {
+        SidebarRow(node: node, favorites: nil)
+          .simultaneousGesture(TapGesture().onEnded { expanded.wrappedValue.toggle() })
+          .accessibilityAction { expanded.wrappedValue.toggle() }
+          .tag(node.id)
+      }
+    } else {
+      SidebarRow(node: node, favorites: model.sidebarFavorites)
+        // A click opens the page and also selects the row, so that the list takes the focus
+        // for the arrow keys. The arrow keys move the selection without opening anything.
+        .simultaneousGesture(TapGesture().onEnded { node.registration.action() })
+        .accessibilityAction { node.registration.action() }
+        .accessibilityAddTraits(.isLink)
+        .tag(node.id)
+    }
+  }
+
+  private var expanded: Binding<Bool> {
+    Binding {
+      model.sidebarStorage.isExpanded(node.id, in: scope)
+    } set: { isExpanded in
+      if isExpanded != model.sidebarStorage.isExpanded(node.id, in: scope) {
+        model.sidebarStorage.toggleExpanded(node.id, in: scope)
+      }
     }
   }
 }
 
 /// Lets a top-level item be dragged onto another one to take its place in the saved order.
 private struct TopLevelReorder: ViewModifier {
-  let row: SidebarRow.Flat
-  let nodes: [SidebarNode]
+  let node: SidebarNode
+  /// The order keys of all top-level items, shown or not.
+  let keys: [String]
   let model: ShellModel
   @Binding var dropTarget: String?
 
   func body(content: Content) -> some View {
-    if row.depth == 0, let reorder = model.reorderSidebar {
+    if let reorder = model.reorderSidebar {
       content
-        .draggable(SidebarDragItem(key: row.node.orderKey))
+        .draggable(SidebarDragItem(key: node.orderKey))
         .dropDestination(for: SidebarDragItem.self) { items, _ in
           guard let dragged = items.first?.key else { return false }
-          reorder(dragged, row.node.orderKey, nodes.map(\.orderKey))
+          reorder(dragged, node.orderKey, keys)
           return true
         } isTargeted: { targeted in
-          dropTarget = targeted ? row.node.id : (dropTarget == row.node.id ? nil : dropTarget)
+          dropTarget = targeted ? node.id : (dropTarget == node.id ? nil : dropTarget)
         }
         .overlay(alignment: .top) {
-          if dropTarget == row.node.id {
+          if dropTarget == node.id {
             Rectangle().fill(Color.accentColor).frame(height: 2)
           }
         }
@@ -127,14 +174,7 @@ struct SidebarDragItem: Codable, Transferable {
 }
 
 struct SidebarRow: View {
-  struct Flat {
-    let node: SidebarNode
-    let depth: Int
-  }
-
   let node: SidebarNode
-  let depth: Int
-  let isExpanded: Bool
   let favorites: SidebarFavorites?
 
   var body: some View {
@@ -147,12 +187,7 @@ struct SidebarRow: View {
         }
       }
       Spacer(minLength: 4)
-      if node.isExpandable {
-        Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-      } else if let favorites, favorites.canPin(node) {
+      if let favorites, favorites.canPin(node) {
         let isFavorite = favorites.isFavorite(node.id)
         Button {
           favorites.toggle(node)
@@ -164,9 +199,7 @@ struct SidebarRow: View {
         .help(isFavorite ? "Unpin" : "Pin")
       }
     }
-    .padding(.leading, CGFloat(depth) * 16)
-    .accessibilityAddTraits(node.isExpandable ? [] : .isLink)
-    .accessibilityValue(node.isExpandable ? (isExpanded ? "Expanded" : "Collapsed") : "")
+    .contentShape(Rectangle())
   }
 }
 
