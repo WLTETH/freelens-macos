@@ -11,6 +11,8 @@ import { testCertificate, testCertificateSha256 } from "./__tests__/test-certifi
 import { certificateSha256, writePipeHandshake } from "./pipe-handshake";
 import { decodePipeHandshake } from "./protocol";
 
+import type { Mock } from "vitest";
+
 import type { HandshakeFileSystem } from "./pipe-handshake";
 
 const fixtureDirectory = join(__dirname, "../../../../../macos/contract/fixtures");
@@ -18,7 +20,7 @@ const handshake = decodePipeHandshake(readFileSync(join(fixtureDirectory, "hands
 
 describe("writing the pipe handshake", () => {
   let written: Buffer[];
-  let fileSystem: HandshakeFileSystem & { closeSync: ReturnType<typeof vi.fn> };
+  let fileSystem: HandshakeFileSystem & { closeSync: Mock<(fd: number) => void> };
 
   beforeEach(() => {
     written = [];

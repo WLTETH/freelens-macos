@@ -27,6 +27,7 @@ import recordIpcMainInvokeHandlersInjectable from "./record-ipc-main-invoke-hand
 
 import type { DiContainer } from "@ogre-tools/injectable";
 import type { IpcMain } from "electron";
+import type { Mock } from "vitest";
 
 import type { AppPaths } from "../../common/app-paths/app-path-injection-token";
 import type { ControlChannelHandlers } from "./control-server";
@@ -54,7 +55,7 @@ describe("forwarding the control channel to the channels of main", () => {
   let di: DiContainer;
   let ipcMain: FakeIpcMain;
   let handlers: ControlChannelHandlers;
-  let messageHandler: ReturnType<typeof vi.fn>;
+  let messageHandler: Mock<(message: string) => void>;
 
   beforeEach(() => {
     di = getDiForUnitTesting();
