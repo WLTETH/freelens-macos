@@ -46,6 +46,9 @@ private let spawnLock = Mutex(())
 public final class SidecarProcess: Sendable {
   /// The file descriptor of the pipe that carries the handshake, in the sidecar.
   public static let handshakeDescriptor: Int32 = 3
+  /// The argument that tells the sidecar to write the handshake to `handshakeDescriptor`.
+  /// `spawn` appends it after the arguments of the configuration.
+  public static let handshakeArgument = "--handshake-fd=\(handshakeDescriptor)"
   /// The longest handshake line the client reads.
   static let maxHandshakeBytes = 64 * 1024
 
@@ -257,7 +260,8 @@ public final class SidecarProcess: Sendable {
       Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
 
     let path = configuration.executableURL.path
-    let argv = [path] + configuration.arguments
+    // The sidecar writes the handshake only when it is told the descriptor.
+    let argv = [path] + configuration.arguments + [handshakeArgument]
     let environment =
       configuration.environment ?? ProcessInfo.processInfo.environment
     let envp = environment.map { "\($0.key)=\($0.value)" }

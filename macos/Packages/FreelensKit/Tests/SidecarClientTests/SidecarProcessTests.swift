@@ -37,6 +37,19 @@ func isRunning(_ pid: pid_t) -> Bool {
     #expect(status & 0x7F == SIGTERM)
   }
 
+  @Test func passesTheHandshakeArgumentLast() async throws {
+    // The script writes the handshake only when `--handshake-fd=3` follows the
+    // arguments of the configuration, as the real sidecar does.
+    let (process, handshake) = try await SidecarProcess.launch(
+      fakeSidecar(
+        #"[ "$2" = "--handshake-fd=3" ] && [ -z "$3" ] || exit 7; { tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#
+      ))
+    defer { process.terminate() }
+
+    #expect(SidecarProcess.handshakeArgument == "--handshake-fd=3")
+    #expect(handshake == (try Fixtures.handshake))
+  }
+
   @Test func readsAHandshakeWithoutNewlineAtEOF() async throws {
     let (process, handshake) = try await SidecarProcess.launch(
       fakeSidecar(#"tr -d '\n' < "$1" >&3; exec 3>&-; exec sleep 30"#))
