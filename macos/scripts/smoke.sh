@@ -4,7 +4,8 @@
 #
 # End-to-end smoke test of the native app with its sidecar:
 #
-#   1. builds the sidecar (`pnpm build`) and the app, which bundles the sidecar;
+#   1. builds the sidecar (`pnpm build`, bundle-sidecar.sh) and the app, which
+#      copies the sidecar into itself;
 #   2. checks the bundle at Contents/Resources/sidecar/Freelens Sidecar.app;
 #   3. starts the app and sees that it stays up;
 #   4. starts the real sidecar through SidecarProcess (SidecarSmokeTests): it
@@ -43,10 +44,10 @@ step "build the sidecar"
 if [ ! -f "$ROOT/freelens/node_modules/electron/path.txt" ]; then
   (cd "$ROOT/freelens" && node node_modules/electron/install.js) || fail "the Electron binary did not install"
 fi
-"$ROOT/macos/scripts/bundle-sidecar.sh" prepare || fail "bundle-sidecar.sh prepare"
+"$ROOT/macos/scripts/bundle-sidecar.sh" || fail "bundle-sidecar.sh"
 
 step "build the app"
-FREELENS_REQUIRE_SIDECAR=1 xcodebuild -project "$ROOT/macos/Freelens.xcodeproj" -scheme Freelens \
+xcodebuild -project "$ROOT/macos/Freelens.xcodeproj" -scheme Freelens \
   -derivedDataPath "$WORK/derived" build >"$WORK/xcodebuild.log" 2>&1 || { grep -E "error:" "$WORK/xcodebuild.log" | head -20 >&2; fail "xcodebuild build"; }
 
 APP="$WORK/derived/Build/Products/Debug/Freelens.app"

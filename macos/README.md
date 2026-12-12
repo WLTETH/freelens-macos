@@ -4,7 +4,7 @@ Layout:
 
 - `Freelens.xcodeproj`: thin app target. `FreelensApp/` and `FreelensAppTests/` are synchronized folders, so new files need no project edit.
 - `Packages/FreelensKit`: targets `SidecarClient`, `KubeKit`, `DesignSystem`, `AppFeatures` and `ExtensionBridge`, each with a test target. `AppFeatures` also depends on SwiftTerm, kept below 1.19 because newer releases add a build plugin that `xcodebuild` refuses to run without `-skipPackagePluginValidation`.
-- `scripts/bundle-sidecar.sh`: bundles the sidecar into the app at `Contents/Resources/sidecar/Freelens Sidecar.app`. The build phase copies a sidecar that `bundle-sidecar.sh prepare` built beforehand, because the Xcode script sandbox cannot run pnpm.
+- `scripts/bundle-sidecar.sh`: prepares `.build/sidecar/Freelens Sidecar.app` from the output of `pnpm build` and the Electron binary. The "Copy Sidecar" build phase of the app target copies it to `Contents/Resources/sidecar/Freelens Sidecar.app`. Run the script, after `pnpm build`, before `xcodebuild`: the Xcode script sandbox cannot run pnpm, so the build does not prepare the sidecar and fails when it is missing.
 - `scripts/smoke.sh`: builds the sidecar and the app, and proves the handshake, one request, the certificate pin over TLS, and that the sidecar exits when its parent is killed. It needs pnpm and Node 24 on `PATH`.
 
 The shared scheme runs `Freelens.xctestplan`, which includes the app tests and the five FreelensKit test targets. `swift test --package-path macos/Packages/FreelensKit` also works and is a useful check for package-only changes.
