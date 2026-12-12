@@ -6,12 +6,18 @@
  * This replaces the webpack-based auto-registration system.
  */
 
+import exitOnUncaughtExceptionInHeadlessSidecarInjectable from "./exit-on-uncaught-exception-in-headless-sidecar.injectable";
 import isHeadlessSidecarInjectable from "./is-headless-sidecar.injectable";
 import logHeadlessSidecarReadyInjectable from "./log-headless-sidecar-ready.injectable";
 
 import type { DiContainerForInjection } from "@ogre-tools/injectable";
 
 export function registerInjectables(di: DiContainerForInjection): void {
+  try {
+    di.register(exitOnUncaughtExceptionInHeadlessSidecarInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
   try {
     di.register(isHeadlessSidecarInjectable);
   } catch (e) {

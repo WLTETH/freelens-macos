@@ -6,8 +6,10 @@
 import { loggerInjectionToken } from "@freelensapp/logger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import electronAppInjectable from "../../electron-app/electron-app.injectable";
+import electronDialogInjectable from "../../electron-app/features/electron-dialog.injectable";
 import focusApplicationInjectable from "../../electron-app/features/focus-application.injectable";
 import shouldStartHiddenInjectable from "../../electron-app/features/should-start-hidden.injectable";
+import showErrorPopupInjectable from "../../electron-app/features/show-error-popup.injectable";
 import hideDockInHeadlessSidecarInjectable from "../../electron-app/runnables/dock-visibility/hide-dock-in-headless-sidecar.injectable";
 import showDockForFirstOpenedWindowInjectable from "../../electron-app/runnables/dock-visibility/show-dock-for-first-opened-window.injectable";
 import setupDeepLinkingInjectable from "../../electron-app/runnables/setup-deep-linking.injectable";
@@ -19,6 +21,7 @@ import showApplicationWindowInjectable from "../lens-window/show-application-win
 import splashWindowInjectable from "../lens-window/splash-window/splash-window.injectable";
 import showInitialWindowInjectable from "../runnables/show-initial-window.injectable";
 import showLoadingInjectable from "../runnables/show-loading.injectable";
+import exitOnUncaughtExceptionInHeadlessSidecarInjectable from "./exit-on-uncaught-exception-in-headless-sidecar.injectable";
 import isHeadlessSidecarInjectable, { headlessSidecarGlobalKey } from "./is-headless-sidecar.injectable";
 import logHeadlessSidecarReadyInjectable from "./log-headless-sidecar-ready.injectable";
 
@@ -63,11 +66,14 @@ describe.each([
     setAsDefaultProtocolClient: Mock;
     setActivationPolicy: Mock;
     dock: { show: Mock; hide: Mock };
+    exit: Mock;
   };
   let splashWindow: { start: Mock; close: Mock; show: Mock; isStarting: boolean; isVisible: boolean };
   let applicationWindow: { start: Mock; show: Mock; isStarting: boolean; isVisible: boolean };
   let createFirstApplicationWindow: Mock;
   let info: Mock;
+  let error: Mock;
+  let showErrorBox: Mock;
 
   beforeEach(() => {
     di = getDiForUnitTesting();
@@ -77,11 +83,14 @@ describe.each([
       setAsDefaultProtocolClient: vi.fn(() => true),
       setActivationPolicy: vi.fn(),
       dock: { show: vi.fn(), hide: vi.fn() },
+      exit: vi.fn(),
     };
     splashWindow = { start: vi.fn(), close: vi.fn(), show: vi.fn(), isStarting: false, isVisible: false };
     applicationWindow = { start: vi.fn(), show: vi.fn(), isStarting: false, isVisible: false };
     createFirstApplicationWindow = vi.fn(() => applicationWindow);
     info = vi.fn();
+    error = vi.fn();
+    showErrorBox = vi.fn();
 
     di.override(isHeadlessSidecarInjectable, () => headless);
     di.override(electronAppInjectable, () => app as never);
@@ -90,7 +99,8 @@ describe.each([
     di.override(splashWindowInjectable, () => splashWindow as never);
     di.override(createFirstApplicationWindowInjectable, () => createFirstApplicationWindow);
     di.override(focusApplicationInjectable, () => () => {});
-    di.override(loggerInjectionToken, () => ({ info, warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) as never);
+    di.override(electronDialogInjectable, () => ({ showErrorBox }) as never);
+    di.override(loggerInjectionToken, () => ({ info, warn: vi.fn(), error, debug: vi.fn() }) as never);
   });
 
   it(headless ? "shows no loading window" : "shows the loading window", async () => {
@@ -143,4 +153,37 @@ describe.each([
 
     expect(info.mock.calls).toEqual(headless ? [["[SIDECAR]: headless sidecar is ready"]] : []);
   });
+
+  it(headless ? "logs an error popup instead of showing it" : "shows an error popup", () => {
+    di.inject(showErrorPopupInjectable)("Freelens Error", "Could not load extensions");
+
+    expect(showErrorBox.mock.calls).toEqual(headless ? [] : [["Freelens Error", "Could not load extensions"]]);
+    expect(error.mock.calls).toEqual(headless ? [["Freelens Error: Could not load extensions"]] : []);
+  });
+
+  it(
+    headless ? "logs an uncaught exception and exits with a non-zero code" : "leaves uncaught exceptions to Electron",
+    () => {
+      const on = vi.spyOn(process, "on").mockImplementation(() => process);
+      let handlers: unknown[];
+
+      try {
+        di.inject(exitOnUncaughtExceptionInHeadlessSidecarInjectable).run();
+        handlers = on.mock.calls.filter(([event]) => event === "uncaughtException").map(([, handler]) => handler);
+      } finally {
+        on.mockRestore();
+      }
+
+      expect(handlers).toHaveLength(headless ? 1 : 0);
+
+      if (headless) {
+        const thrown = new Error("some error");
+
+        (handlers[0] as (error: Error) => void)(thrown);
+
+        expect(error.mock.calls).toEqual([["[SIDECAR]: uncaught exception, exiting", thrown]]);
+        expect(app.exit.mock.calls).toEqual([[1]]);
+      }
+    },
+  );
 });
