@@ -84,4 +84,21 @@ import Testing
     #expect(deleted == [.delete])
     #expect(confirm.request == nil)
   }
+
+  @MainActor @Test func editAndConfirmedDeleteCloseTheDetailsFirst() async {
+    let confirm = ConfirmPresenter()
+    var events: [String] = []
+    let items = ObjectMenuItems.standard(
+      for: DeletableObject(kind: "Node", name: "a"), clusterName: "c", isEditable: true, isRemovable: true,
+      confirm: confirm, hideDetails: { events.append("hide") }, onEdit: { events.append("edit") },
+      onDelete: { _ in events.append("delete") })
+    let edit = items.first { $0.title == "Edit" }
+    let delete = items.first { $0.title == "Delete" }
+    edit?.action()
+    #expect(events == ["hide", "edit"])
+    delete?.action()
+    #expect(events == ["hide", "edit"])
+    await confirm.confirmRequest()
+    #expect(events == ["hide", "edit", "hide", "delete"])
+  }
 }

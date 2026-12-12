@@ -126,11 +126,14 @@ public enum ObjectMenuItems {
   ///
   /// - Parameters:
   ///   - extraItems: Actions of the kind or of extensions, which come first.
+  ///   - hideDetails: Closes the detail panel. Edit, and a delete the user confirms, close it
+  ///     before they run, as in the Electron app.
   ///   - onDelete: Runs after the user confirms.
   @MainActor
   public static func standard(
     for object: DeletableObject, clusterName: String?, isEditable: Bool, isRemovable: Bool,
     confirm: ConfirmPresenter, extraItems: [ObjectMenuItem] = [],
+    hideDetails: @escaping @MainActor () -> Void = {},
     onEdit: @escaping @MainActor () -> Void,
     onDelete: @escaping @MainActor (DeleteMode) async throws -> Void
   ) -> [ObjectMenuItem] {
@@ -144,11 +147,19 @@ public enum ObjectMenuItems {
             action: confirm.withConfirmation(
               ConfirmRequest(
                 message: object.deleteMessage(mode: mode, clusterName: clusterName), labelOk: mode.title,
-                okRole: .destructive, ok: { try await onDelete(mode) }))))
+                okRole: .destructive,
+                ok: {
+                  hideDetails()
+                  try await onDelete(mode)
+                }))))
       }
     }
     if isEditable {
-      builtIn.append(ObjectMenuItem(id: "edit-kube-object", title: "Edit", systemImage: "pencil", action: onEdit))
+      builtIn.append(
+        ObjectMenuItem(id: "edit-kube-object", title: "Edit", systemImage: "pencil") {
+          hideDetails()
+          onEdit()
+        })
     }
     return extraItems + builtIn.reversed()
   }
