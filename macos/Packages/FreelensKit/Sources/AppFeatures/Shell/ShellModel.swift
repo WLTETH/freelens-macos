@@ -43,6 +43,8 @@ public final class ShellModel {
   /// their order. `nil` turns the drag off.
   @ObservationIgnored public var reorderSidebar: (@MainActor (String, String, [String]) -> Void)?
   /// The features that show pages. The first one that has a view for a route shows it.
+  /// The catalog categories, for the icons of their entities.
+  public var categories = CatalogCategories()
   @ObservationIgnored public var pageProviders: [any ShellPageProvider] = []
 
   /// The actions of the context menu of an entity, besides Add to Hotbar and Remove from Hotbar.

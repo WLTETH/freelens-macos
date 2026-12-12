@@ -104,14 +104,4 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
       return .delegate
     }
   }
-
-  /// The SF Symbol of the category, which the hotbar shows as a small badge.
-  public var categorySymbol: String {
-    switch kind {
-    case "KubernetesCluster": "helm"
-    case "General": "gearshape"
-    case "WebLink": "globe"
-    default: "ladybug"
-    }
-  }
 }

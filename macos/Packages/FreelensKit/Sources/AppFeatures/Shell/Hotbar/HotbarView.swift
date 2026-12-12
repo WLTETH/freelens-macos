@@ -127,7 +127,7 @@ struct HotbarIconButton: View {
       }
       .overlay(alignment: .bottomTrailing) {
         if let entity {
-          Image(systemName: entity.categorySymbol)
+          Image(systemName: model.categories.symbol(for: entity))
             .font(.system(size: 8, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(width: 15, height: 15)

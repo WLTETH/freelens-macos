@@ -66,7 +66,23 @@ import Testing
     #expect(link.runAction == .openURL(URL(string: "https://freelens.app")!))
     let other = CatalogEntitySummary(uid: "o", name: "Other", kind: "SomethingFromAnExtension")
     #expect(other.runAction == .delegate)
-    #expect(other.categorySymbol == "ladybug")
+  }
+
+  @Test func showsTheIconOfTheCategory() {
+    var categories = CatalogCategories()
+    let cluster = CatalogEntitySummary(uid: "c", name: "kind", kind: "KubernetesCluster")
+    let other = CatalogEntitySummary(uid: "o", name: "Other", kind: "Thing", apiVersion: "example.com/v1")
+    #expect(categories.symbol(for: cluster) == "helm")
+    #expect(categories.symbol(for: other) == CatalogCategories.unknownSymbol)
+
+    categories.add(.init(group: "example.com", kind: "Thing"), icon: "terminal")
+    #expect(categories.symbol(for: other) == "terminal")
+    categories.add(.init(group: "example.com", kind: "Thing"), icon: " <svg viewBox=\"0 0 1 1\"/>")
+    #expect(categories.symbol(for: other) == "puzzlepiece.extension")
+    categories.add(.init(group: "example.com", kind: "Thing"), icon: "no_such_icon")
+    #expect(categories.symbol(for: other) == "questionmark.square.dashed")
+    categories.remove(.init(group: "example.com", kind: "Thing"))
+    #expect(categories.symbol(for: other) == CatalogCategories.unknownSymbol)
   }
 
   @Test func keepsTheShortNameOfTheEntity() {
