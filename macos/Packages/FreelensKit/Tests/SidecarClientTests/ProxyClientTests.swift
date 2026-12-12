@@ -80,6 +80,15 @@ import Testing
     }
   }
 
+  @Test func followsARedirectOnlyOverHTTPSToTheProxy() {
+    #expect(pin.allowsRedirect(to: URL(string: "https://127.0.0.1:49153/api")))
+    #expect(!pin.allowsRedirect(to: URL(string: "http://127.0.0.1:49153/api")))
+    #expect(!pin.allowsRedirect(to: URL(string: "wss://127.0.0.1:49153/api")))
+    #expect(!pin.allowsRedirect(to: URL(string: "https://127.0.0.1:49154/api")))
+    #expect(!pin.allowsRedirect(to: URL(string: "https://10.0.0.5:49153/api")))
+    #expect(!pin.allowsRedirect(to: nil))
+  }
+
   @Test func comparesInConstantTimeAndExactly() {
     #expect(CertificatePin.constantTimeEqual("abc", "abc"))
     #expect(!CertificatePin.constantTimeEqual("abc", "abd"))

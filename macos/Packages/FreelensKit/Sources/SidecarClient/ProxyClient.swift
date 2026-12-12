@@ -112,6 +112,13 @@ public struct CertificatePin: Sendable, Hashable {
     return zip(left, right).reduce(UInt8(0)) { $0 | ($1.0 ^ $1.1) } == 0
   }
 
+  /// Whether the proxy session may follow a redirect to `url`: only over HTTPS, and
+  /// only to the pinned host and port. Anything else would carry the token elsewhere,
+  /// or in plain text.
+  func allowsRedirect(to url: URL?) -> Bool {
+    url?.scheme == "https" && url?.host == host && url?.port == port
+  }
+
   /// The answer to an authentication challenge of the proxy session.
   func disposition(for challenge: URLAuthenticationChallenge) -> (
     URLSession.AuthChallengeDisposition, URLCredential?
@@ -155,7 +162,6 @@ private final class PinnedSessionDelegate: NSObject, URLSessionTaskDelegate, Sen
     _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
     newRequest request: URLRequest
   ) async -> URLRequest? {
-    guard request.url?.host == pin.host, request.url?.port == pin.port else { return nil }
-    return request
+    pin.allowsRedirect(to: request.url) ? request : nil
   }
 }
