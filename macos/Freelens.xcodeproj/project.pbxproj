@@ -211,11 +211,13 @@
 			);
 			inputPaths = (
 				"$(SRCROOT)/scripts/bundle-sidecar.sh",
+				"$(SRCROOT)/.build/sidecar/Freelens Sidecar.tar",
 			);
 			name = "Bundle sidecar";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/sidecar/Freelens Sidecar.app",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
