@@ -46,10 +46,10 @@ import Testing
   ]
 
   @Test(arguments: Mode.allCases)
-  func rendersComponents(mode: Mode) throws {
+  func rendersComponents(mode: Mode) async throws {
     let directory = ProcessInfo.processInfo.environment["FREELENS_SNAPSHOT_DIR"].map { URL(filePath: $0) }
     for component in Self.components {
-      let image = try render(component.view(), size: component.size, mode: mode)
+      let image = try await render(component.view(), size: component.size, mode: mode)
       #expect(image.count > 0, "\(component.name) rendered no image in \(mode.rawValue)")
       if let directory {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -58,7 +58,7 @@ import Testing
     }
   }
 
-  func render(_ view: AnyView, size: CGSize, mode: Mode) throws -> Data {
+  func render(_ view: AnyView, size: CGSize, mode: Mode) async throws -> Data {
     let root = view
       .environment(\._colorSchemeContrast, mode.contrast)
       .environment(\._accessibilityReduceTransparency, mode.reducesTransparency)
@@ -71,7 +71,8 @@ import Testing
     window.appearance = mode.appearance
     window.contentView = hosting
     hosting.layoutSubtreeIfNeeded()
-    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    // Let SwiftUI finish its updates without holding the main actor, which other tests use.
+    try await Task.sleep(for: .milliseconds(200))
     hosting.layoutSubtreeIfNeeded()
     let bitmap = try #require(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
     hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
