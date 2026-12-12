@@ -103,7 +103,8 @@ public actor SidecarSupervisor {
 
   public var currentConnection: SidecarConnection? { connection }
 
-  /// Starts the sidecar. Does nothing when it already runs.
+  /// Starts the sidecar. Does nothing when it already runs. After `failed`, starts it
+  /// again with a fresh restart count.
   public func start() {
     guard runTask == nil else { return }
     stopping = false
@@ -135,6 +136,8 @@ public actor SidecarSupervisor {
       let now = ContinuousClock.now
       restarts = restarts.filter { now - $0 < policy.window }
       guard restarts.count < policy.maxRestarts else {
+        // Clear the task, so that `start()` can try again.
+        runTask = nil
         set(.failed(reason))
         return
       }

@@ -153,6 +153,13 @@ import Testing
         "starting 0", "starting 1", "starting 2", "starting 3",
       ])
     #expect(Self.label(seen.last!) == "failed sidecarExited(status: 512)")
+
+    // A new start after the failure tries again.
+    await supervisor.start()
+    let retried = try await Self.states(of: supervisor) { state in
+      if case .failed = state { true } else { false }
+    }
+    #expect(retried.map(Self.label).filter { $0.hasPrefix("starting") }.count == 4)
   }
 
   @Test func restartsWhenTheConnectionIsRefused() async throws {
