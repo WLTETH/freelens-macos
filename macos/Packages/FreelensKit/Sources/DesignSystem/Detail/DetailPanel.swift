@@ -197,17 +197,14 @@ struct DetailPanelModifier<Panel: View>: ViewModifier {
         panel()
           .inspectorColumnWidth(min: PanelWidthTracker.minimumWidth, ideal: width)
           .background { SplitViewProbe(edge: edge) }
-          .overlay(alignment: .leading) {
+          .onAppear {
             // A double-click on the edge sets the default width back, as in the Electron app.
-            Color.clear
-              .frame(width: 6)
-              .contentShape(Rectangle())
-              .onTapGesture(count: 2) {
-                width = defaultDetailPanelWidth
-                edge.setPanelWidth(defaultDetailPanelWidth)
-              }
-              .accessibilityHidden(true)
+            edge.onDividerDoubleClick = {
+              width = defaultDetailPanelWidth
+              edge.setWidth(defaultDetailPanelWidth)
+            }
           }
+          .onDisappear { edge.onDividerDoubleClick = nil }
           .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
             tracker.panelChanged(newWidth)
             Task { @MainActor in decideWidth() }
@@ -230,34 +227,129 @@ struct DetailPanelModifier<Panel: View>: ViewModifier {
   }
 }
 
-/// Finds the split view that holds the panel, to move its edge.
+/// Finds the split view that holds a view, to move one of its edges and to see double-clicks on
+/// that edge.
+///
+/// The divider of a split view is only a few points wide, and AppKit takes the mouse-down on it
+/// before SwiftUI sees it, so a SwiftUI gesture on the edge rarely gets the double-click. A local
+/// event monitor sees the click first. It handles a double-click on the divider at the chosen edge
+/// of the view and passes every other event on.
 @MainActor
-final class SplitViewEdge {
-  weak var probe: NSView?
+public final class SplitViewEdge {
+  /// The edge of the view that has the divider.
+  public enum Side: Sendable {
+    /// The divider before the view, as for a panel at the trailing edge of the window.
+    case leading
+    /// The divider after the view, as for a sidebar.
+    case trailing
+  }
 
-  func setPanelWidth(_ width: Double) {
+  /// How far from the divider a double-click still counts, on each side.
+  nonisolated public static let dividerSlop: CGFloat = 4
+
+  public let side: Side
+
+  weak var probe: NSView? {
+    didSet { updateMonitor() }
+  }
+
+  /// Runs on a double-click on the divider at `side` of the view.
+  public var onDividerDoubleClick: (() -> Void)? {
+    didSet { updateMonitor() }
+  }
+
+  private var monitor: Any?
+
+  public init(side: Side = .leading) {
+    self.side = side
+  }
+
+  isolated deinit {
+    if let monitor {
+      NSEvent.removeMonitor(monitor)
+    }
+  }
+
+  /// Moves the divider at `side` of the view, so that the view gets `width` points.
+  public func setWidth(_ width: Double) {
+    guard let (split, divider) = splitView() else { return }
+    switch side {
+    case .leading:
+      split.setPosition(split.bounds.width - CGFloat(width) - split.dividerThickness, ofDividerAt: divider)
+    case .trailing:
+      split.setPosition(split.arrangedSubviews[divider].frame.minX + CGFloat(width), ofDividerAt: divider)
+    }
+  }
+
+  /// The split view that holds the probe, and the index of the divider at `side` of the arranged
+  /// subview that holds it.
+  private func splitView() -> (NSSplitView, Int)? {
     var child: NSView? = probe
     while let view = child, let parent = view.superview {
-      if let split = parent as? NSSplitView, let index = split.arrangedSubviews.firstIndex(of: view), index > 0 {
-        let position = split.bounds.width - CGFloat(width) - split.dividerThickness
-        split.setPosition(position, ofDividerAt: index - 1)
-        return
+      if let split = parent as? NSSplitView, let index = split.arrangedSubviews.firstIndex(of: view) {
+        switch side {
+        case .leading where index > 0: return (split, index - 1)
+        case .trailing where index < split.arrangedSubviews.count - 1: return (split, index)
+        default: break
+        }
       }
       child = parent
     }
+    return nil
+  }
+
+  /// The rectangle between two side-by-side frames, widened by `dividerSlop` on each side.
+  nonisolated static func dividerRect(leadingFrame: NSRect, trailingFrame: NSRect, height: CGFloat) -> NSRect {
+    let minX = min(leadingFrame.maxX, trailingFrame.minX) - dividerSlop
+    let maxX = max(leadingFrame.maxX, trailingFrame.minX) + dividerSlop
+    return NSRect(x: minX, y: 0, width: maxX - minX, height: height)
+  }
+
+  private func updateMonitor() {
+    let wanted = onDividerDoubleClick != nil && probe != nil
+    if wanted, monitor == nil {
+      monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+        // AppKit calls a local monitor on the main thread with an event of the main thread.
+        nonisolated(unsafe) let event = event
+        let handled = MainActor.assumeIsolated { self?.handle(event) ?? false }
+        return handled ? nil : event
+      }
+    } else if !wanted, let monitor {
+      NSEvent.removeMonitor(monitor)
+      self.monitor = nil
+    }
+  }
+
+  /// Whether the event is a double-click on the divider at `side` of the view, which it then
+  /// handles.
+  private func handle(_ event: NSEvent) -> Bool {
+    guard event.clickCount == 2, let action = onDividerDoubleClick, let probe, event.window === probe.window,
+      let (split, divider) = splitView()
+    else { return false }
+    let rect = Self.dividerRect(
+      leadingFrame: split.arrangedSubviews[divider].frame, trailingFrame: split.arrangedSubviews[divider + 1].frame,
+      height: split.bounds.height)
+    guard split.convert(rect, to: nil).contains(event.locationInWindow) else { return false }
+    action()
+    return true
   }
 }
 
-struct SplitViewProbe: NSViewRepresentable {
+/// Puts a view into the view hierarchy, so that `edge` can find the split view around it.
+public struct SplitViewProbe: NSViewRepresentable {
   let edge: SplitViewEdge
 
-  func makeNSView(context: Context) -> NSView {
+  public init(edge: SplitViewEdge) {
+    self.edge = edge
+  }
+
+  public func makeNSView(context: Context) -> NSView {
     let view = NSView()
     edge.probe = view
     return view
   }
 
-  func updateNSView(_ nsView: NSView, context: Context) {
+  public func updateNSView(_ nsView: NSView, context: Context) {
     edge.probe = nsView
   }
 }
