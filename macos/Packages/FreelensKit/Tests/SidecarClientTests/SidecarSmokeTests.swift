@@ -35,7 +35,7 @@ private func realSidecar() throws -> (configuration: SidecarLaunchConfiguration,
   )
 }
 
-@Suite(.enabled(if: sidecarApp != nil && holdFile == nil)) struct SidecarSmokeTests {
+@Suite(.serialized, .enabled(if: sidecarApp != nil && holdFile == nil)) struct SidecarSmokeTests {
   @Test func handshakeRequestAndCertificatePin() async throws {
     let (configuration, directory) = try realSidecar()
     defer { try? FileManager.default.removeItem(at: directory) }
