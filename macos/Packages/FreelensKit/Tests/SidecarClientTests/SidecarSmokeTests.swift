@@ -71,8 +71,12 @@ private func realSidecar() throws -> (configuration: SidecarLaunchConfiguration,
         port: handshake.proxy.port, token: handshake.proxy.token,
         certificateSha256: String(repeating: "0", count: 64)))
     let pinned = ProxyClient(handshake: wrongPin)
-    await #expect(throws: URLError.self) {
+    do {
       _ = try await pinned.session.data(for: pinned.request(path: "/"))
+      Issue.record("The proxy session accepted a certificate that is not pinned")
+    } catch {
+      let code = (error as? URLError)?.code
+      #expect(code == .cancelled || code == .serverCertificateUntrusted)
     }
     pinned.invalidate()
 
