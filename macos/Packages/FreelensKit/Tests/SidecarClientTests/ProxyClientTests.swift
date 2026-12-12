@@ -91,15 +91,38 @@ import Testing
     let client = ProxyClient(handshake: try Fixtures.handshake)
     defer { client.invalidate() }
 
-    let request = client.request(path: "/api/v1/pods?watch=1", method: "PATCH")
+    let request = try client.request(path: "/api/v1/pods?watch=1", method: "PATCH")
     #expect(request.url?.absoluteString == "https://127.0.0.1:49153/api/v1/pods?watch=1")
     #expect(request.httpMethod == "PATCH")
     #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer dGVzdC1wcm94eS10b2tlbg")
 
-    let socket = client.webSocketTask(path: "/api?shell=pod")
+    let socket = try client.webSocketTask(path: "/api?shell=pod")
     #expect(socket.originalRequest?.url?.absoluteString == "wss://127.0.0.1:49153/api?shell=pod")
     #expect(socket.originalRequest?.value(forHTTPHeaderField: "Authorization") == "Bearer dGVzdC1wcm94eS10b2tlbg")
     socket.cancel()
+  }
+
+  static let foreignPaths = [
+    "http://10.0.0.5/x", "https://127.0.0.1:49153/x", "//10.0.0.5/x", "", "api/v1", "?x=1", "/x#y",
+    "\\\\10.0.0.5/x",
+  ]
+
+  @Test(arguments: foreignPaths)
+  func refusesAPathThatCouldLeaveTheProxy(path: String) throws {
+    let client = ProxyClient(handshake: try Fixtures.handshake)
+    defer { client.invalidate() }
+
+    #expect(throws: SidecarClientError.invalidProxyPath(path)) { try client.request(path: path) }
+    #expect(throws: SidecarClientError.invalidProxyPath(path)) { try client.webSocketTask(path: path) }
+  }
+
+  @Test func keepsAnEncodedPathAndQuery() throws {
+    let client = ProxyClient(handshake: try Fixtures.handshake)
+    defer { client.invalidate() }
+
+    let url = try client.request(path: "/api/v1/namespaces/a%2Fb/pods?labelSelector=app%3Dx&watch=1").url
+    #expect(url?.absoluteString == "https://127.0.0.1:49153/api/v1/namespaces/a%2Fb/pods?labelSelector=app%3Dx&watch=1")
+    #expect(try client.request(path: "/@10.0.0.5").url?.host == "127.0.0.1")
   }
 }
 

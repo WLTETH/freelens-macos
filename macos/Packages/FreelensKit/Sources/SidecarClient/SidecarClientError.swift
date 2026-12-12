@@ -25,6 +25,8 @@ public enum SidecarClientError: Error, Sendable, Hashable {
   case launchFailed(String)
   /// The sidecar process exited. `status` is the raw `waitpid` status.
   case sidecarExited(status: Int32)
+  /// A proxy path that does not start with one `/`, or that names another server.
+  case invalidProxyPath(String)
   /// The sidecar wrote a pipe handshake that does not follow the protocol.
   case invalidHandshake(FrameDecodeError)
 }

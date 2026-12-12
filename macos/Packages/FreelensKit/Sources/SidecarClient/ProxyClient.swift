@@ -32,20 +32,41 @@ public final class ProxyClient: Sendable {
   }
 
   /// A request for `path` (with query, if any) on the proxy, with the bearer token.
-  public func request(path: String, method: String = "GET") -> URLRequest {
-    var request = URLRequest(url: URL(string: path, relativeTo: baseURL)!.absoluteURL)
+  /// `path` must start with one `/`: anything that could name another server, such as
+  /// an absolute URL or `//host`, throws `invalidProxyPath`, so the token never leaves
+  /// the proxy.
+  public func request(path: String, method: String = "GET") throws -> URLRequest {
+    var request = URLRequest(url: try url(path: path))
     request.httpMethod = method
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     return request
   }
 
   /// A WebSocket to `path` on the proxy, for example a shell, with the bearer token.
-  public func webSocketTask(path: String) -> URLSessionWebSocketTask {
-    var request = request(path: path)
-    var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+  /// `path` follows the rules of `request(path:method:)`.
+  public func webSocketTask(path: String) throws -> URLSessionWebSocketTask {
+    var request = try request(path: path)
+    var components = URLComponents(url: try url(path: path), resolvingAgainstBaseURL: false)!
     components.scheme = "wss"
     request.url = components.url
     return session.webSocketTask(with: request)
+  }
+
+  func url(path: String) throws -> URL {
+    guard path.hasPrefix("/"), !path.hasPrefix("//"), !path.contains("#"),
+      // Parsed on its own first: setting an invalid percentEncodedPath traps.
+      let parsed = URLComponents(string: "https://\(PipeHandshake.loopbackHost)\(path)"),
+      var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+    else { throw SidecarClientError.invalidProxyPath(path) }
+
+    components.percentEncodedPath = parsed.percentEncodedPath
+    components.percentEncodedQuery = parsed.percentEncodedQuery
+
+    guard let url = components.url, url.scheme == baseURL.scheme, url.host == baseURL.host,
+      url.port == baseURL.port
+    else { throw SidecarClientError.invalidProxyPath(path) }
+
+    return url
   }
 
   /// Cancels every task and releases the session.
