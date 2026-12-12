@@ -34,13 +34,22 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-step() { echo "smoke: $*"; }
-fail() { echo "smoke: FAILED: $*" >&2; exit 1; }
+step() {
+  echo "smoke: $*"
+}
+
+fail() {
+  echo "smoke: FAILED: $*" >&2
+  exit 1
+}
 
 command -v "$PNPM" >/dev/null 2>&1 || fail "pnpm is not on PATH (needs pnpm and Node 24, or set PNPM)"
 
 step "build the sidecar"
-(cd "$ROOT" && "$PNPM" build) >"$WORK/pnpm-build.log" 2>&1 || { tail -30 "$WORK/pnpm-build.log" >&2; fail "pnpm build"; }
+(cd "$ROOT" && "$PNPM" build) >"$WORK/pnpm-build.log" 2>&1 || {
+  tail -30 "$WORK/pnpm-build.log" >&2
+  fail "pnpm build"
+}
 if [ ! -f "$ROOT/freelens/node_modules/electron/path.txt" ]; then
   (cd "$ROOT/freelens" && node node_modules/electron/install.js) || fail "the Electron binary did not install"
 fi
@@ -48,7 +57,10 @@ fi
 
 step "build the app"
 xcodebuild -project "$ROOT/macos/Freelens.xcodeproj" -scheme Freelens \
-  -derivedDataPath "$WORK/derived" build >"$WORK/xcodebuild.log" 2>&1 || { grep -E "error:" "$WORK/xcodebuild.log" | head -20 >&2; fail "xcodebuild build"; }
+  -derivedDataPath "$WORK/derived" build >"$WORK/xcodebuild.log" 2>&1 || {
+  grep -E "error:" "$WORK/xcodebuild.log" | head -20 >&2
+  fail "xcodebuild build"
+}
 
 APP="$WORK/derived/Build/Products/Debug/Freelens.app"
 SIDECAR="$APP/Contents/Resources/sidecar/Freelens Sidecar.app"
@@ -68,7 +80,10 @@ kill "$APP_PID"
 
 step "handshake, request channel and certificate pin"
 FREELENS_SIDECAR_APP="$SIDECAR" swift test --package-path "$ROOT/macos/Packages/FreelensKit" \
-  --filter SidecarSmokeTests >"$WORK/swift-test.log" 2>&1 || { tail -40 "$WORK/swift-test.log" >&2; fail "SidecarSmokeTests"; }
+  --filter SidecarSmokeTests >"$WORK/swift-test.log" 2>&1 || {
+  tail -40 "$WORK/swift-test.log" >&2
+  fail "SidecarSmokeTests"
+}
 grep -q "handshakeRequestAndCertificatePin() passed" "$WORK/swift-test.log" || fail "the pin test did not run"
 
 step "the sidecar exits when its parent is killed"
@@ -82,7 +97,10 @@ for _ in $(seq 1 240); do
   [ -s "$WORK/hold" ] && break
   sleep 0.5
 done
-[ -s "$WORK/hold" ] || { tail -30 "$WORK/hold.log" >&2; fail "the sidecar did not start"; }
+[ -s "$WORK/hold" ] || {
+  tail -30 "$WORK/hold.log" >&2
+  fail "the sidecar did not start"
+}
 
 SIDECAR_PID="$(tr -d '[:space:]' <"$WORK/hold")"
 PARENT_PID="$(ps -o ppid= -p "$SIDECAR_PID" | tr -d '[:space:]')"
