@@ -17,6 +17,9 @@ import setupMainWindowVisibilityAfterActivationInjectable from "../../electron-a
 import { getDiForUnitTesting } from "../../getDiForUnitTesting";
 import commandLineArgumentsInjectable from "../../utils/command-line-arguments.injectable";
 import createFirstApplicationWindowInjectable from "../lens-window/application-window/create-first-application-window.injectable";
+import getCurrentApplicationWindowInjectable from "../lens-window/application-window/get-current-application-window.injectable";
+import navigateInjectable from "../lens-window/navigate.injectable";
+import navigateForExtensionInjectable from "../lens-window/navigate-for-extension.injectable";
 import showApplicationWindowInjectable from "../lens-window/show-application-window.injectable";
 import splashWindowInjectable from "../lens-window/splash-window/splash-window.injectable";
 import showInitialWindowInjectable from "../runnables/show-initial-window.injectable";
@@ -69,7 +72,7 @@ describe.each([
     exit: Mock;
   };
   let splashWindow: { start: Mock; close: Mock; show: Mock; isStarting: boolean; isVisible: boolean };
-  let applicationWindow: { start: Mock; show: Mock; isStarting: boolean; isVisible: boolean };
+  let applicationWindow: { start: Mock; show: Mock; send: Mock; isStarting: boolean; isVisible: boolean };
   let createFirstApplicationWindow: Mock;
   let info: Mock;
   let error: Mock;
@@ -86,7 +89,7 @@ describe.each([
       exit: vi.fn(),
     };
     splashWindow = { start: vi.fn(), close: vi.fn(), show: vi.fn(), isStarting: false, isVisible: false };
-    applicationWindow = { start: vi.fn(), show: vi.fn(), isStarting: false, isVisible: false };
+    applicationWindow = { start: vi.fn(), show: vi.fn(), send: vi.fn(), isStarting: false, isVisible: false };
     createFirstApplicationWindow = vi.fn(() => applicationWindow);
     info = vi.fn();
     error = vi.fn();
@@ -186,4 +189,16 @@ describe.each([
       }
     },
   );
+
+  it(headless ? "navigates nowhere, without an error" : "navigates in the window", async () => {
+    di.override(
+      getCurrentApplicationWindowInjectable,
+      () => () => (headless ? undefined : (applicationWindow as never)),
+    );
+
+    await di.inject(navigateInjectable)("/some-route");
+    await di.inject(navigateForExtensionInjectable)("some-extension", "some-page");
+
+    expect(applicationWindow.send).toHaveBeenCalledTimes(headless ? 0 : 2);
+  });
 });
