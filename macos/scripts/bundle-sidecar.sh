@@ -20,7 +20,7 @@
 
 set -eu
 
-PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin:$PATH"
+PATH="$PATH:$HOME/.local/share/mise/shims:/opt/homebrew/bin:/usr/local/bin"
 
 SRCROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PREPARED="$SRCROOT/.build/sidecar/Freelens Sidecar.app"
