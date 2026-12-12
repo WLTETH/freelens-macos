@@ -58,9 +58,9 @@ fi
 step "build the app"
 xcodebuild -project "$ROOT/macos/Freelens.xcodeproj" -scheme Freelens \
   -derivedDataPath "$WORK/derived" build >"$WORK/xcodebuild.log" 2>&1 || {
-  grep -E "error:" "$WORK/xcodebuild.log" | head -20 >&2
-  fail "xcodebuild build"
-}
+    grep -E "error:" "$WORK/xcodebuild.log" | head -20 >&2
+    fail "xcodebuild build"
+  }
 
 APP="$WORK/derived/Build/Products/Debug/Freelens.app"
 SIDECAR="$APP/Contents/Resources/sidecar/Freelens Sidecar.app"
@@ -81,9 +81,9 @@ kill "$APP_PID"
 step "handshake, request channel and certificate pin"
 FREELENS_SIDECAR_APP="$SIDECAR" swift test --package-path "$ROOT/macos/Packages/FreelensKit" \
   --filter SidecarSmokeTests >"$WORK/swift-test.log" 2>&1 || {
-  tail -40 "$WORK/swift-test.log" >&2
-  fail "SidecarSmokeTests"
-}
+    tail -40 "$WORK/swift-test.log" >&2
+    fail "SidecarSmokeTests"
+  }
 grep -q "handshakeRequestAndCertificatePin() passed" "$WORK/swift-test.log" || fail "the pin test did not run"
 
 step "the sidecar exits when its parent is killed"
