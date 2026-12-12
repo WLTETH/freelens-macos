@@ -45,12 +45,12 @@ public struct RuntimeClass: KubeModel {
 
   /// `getPodFixed()`: `resource: quantity`, separated by commas.
   public var podFixed: String {
-    (overhead?.podFixed ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
+    JSKeyOrder.entries(overhead?.podFixed ?? [:]).map { "\($0.key): \($0.value)" }.joined(separator: ", ")
   }
 
   /// `getNodeSelectors()`: `key: value`.
   public var nodeSelectors: [String] {
-    (scheduling?.nodeSelector ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
+    JSKeyOrder.entries(scheduling?.nodeSelector ?? [:]).map { "\($0.key): \($0.value)" }
   }
 
   public var tolerations: [Toleration] { scheduling?.tolerations ?? [] }

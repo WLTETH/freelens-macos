@@ -95,8 +95,7 @@ public struct SelfSubjectRulesReview: KubeModel {
 
   /// `getResourceRules()`: each rule with its resources suffixed by the API group at the same
   /// index (the last group when there are fewer): `deployments.apps`, and `pods` for the core group.
-  /// A rule without groups leaves its resources as they are, where the TypeScript appends
-  /// `.undefined`.
+  /// A rule without groups gives `pods.undefined`, as the TypeScript string concatenation does.
   public var resourceRules: [PolicyRule] { (status?.resourceRules ?? []).map(Self.normalized) }
   public var nonResourceRules: [PolicyRule] { (status?.nonResourceRules ?? []).map(Self.normalized) }
 
@@ -104,8 +103,9 @@ public struct SelfSubjectRulesReview: KubeModel {
     let groups = rule.apiGroups ?? []
     return PolicyRule(
       verbs: rule.verbs ?? [], apiGroups: groups, resources: (rule.resources ?? []).enumerated().map { index, resource in
-        guard let group = groups.indices.contains(index) ? groups[index] : groups.last else { return resource }
-        return group.isEmpty ? resource : "\(resource).\(group)"
+        // `apiGroups[index]`, else `apiGroups.slice(-1)[0]`; `undefined` joins as the text "undefined".
+        let group = groups.indices.contains(index) ? groups[index] : groups.last
+        return group == "" ? resource : "\(resource).\(group ?? "undefined")"
       }, resourceNames: rule.resourceNames ?? [], nonResourceURLs: rule.nonResourceURLs ?? [])
   }
 }

@@ -152,6 +152,8 @@ public struct MutatingAdmissionPolicy: KubeModel {
   public static let resource = KubeResource(
     group: "admissionregistration.k8s.io", version: "v1", plural: "mutatingadmissionpolicies",
     kind: "MutatingAdmissionPolicy", isNamespaced: false)
+  // Served as v1alpha1 or v1beta1 behind a feature gate before Kubernetes 1.36.
+  public static let versionOptions = KubeVersionOptions(checkPreferredVersion: true)
 
   public var kind: String?
   public var apiVersion: String?
@@ -178,6 +180,8 @@ public struct MutatingAdmissionPolicyBinding: KubeModel {
   public static let resource = KubeResource(
     group: "admissionregistration.k8s.io", version: "v1", plural: "mutatingadmissionpolicybindings",
     kind: "MutatingAdmissionPolicyBinding", isNamespaced: false)
+  // Served as v1alpha1 or v1beta1 behind a feature gate before Kubernetes 1.36.
+  public static let versionOptions = KubeVersionOptions(checkPreferredVersion: true)
 
   public var kind: String?
   public var apiVersion: String?

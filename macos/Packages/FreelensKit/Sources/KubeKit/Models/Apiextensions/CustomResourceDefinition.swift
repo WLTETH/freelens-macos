@@ -104,6 +104,7 @@ public struct CustomResourceDefinition: KubeModel {
   public static let resource = KubeResource(
     group: "apiextensions.k8s.io", version: "v1", plural: "customresourcedefinitions",
     kind: "CustomResourceDefinition", isNamespaced: false)
+  public static let versionOptions = KubeVersionOptions(checkPreferredVersion: true)
 
   public var kind: String?
   public var apiVersion: String?
@@ -158,6 +159,10 @@ public struct CustomResourceDefinition: KubeModel {
     guard let version = version ?? self.version else { return nil }
     return "/apis/\(group)/\(version)/\(pluralName)"
   }
+
+  /// `getResourceUrl()`: the route of the custom resources, `/crd/<group>/<plural>`. The segments
+  /// are not encoded, as `buildURL` leaves them.
+  public var resourceUrl: String { "/crd/\(group)/\(pluralName)" }
 
   /// Where the custom resources live, for a store of them.
   public func customResource(version: String? = nil) -> KubeResource? {

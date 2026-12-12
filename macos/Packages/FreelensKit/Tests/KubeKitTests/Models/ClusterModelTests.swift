@@ -17,6 +17,26 @@ import Testing
 
   private let names = #""group":"example.com","scope":"Namespaced","names":{"kind":"Widget","plural":"widgets"}"#
 
+  @Test func kindsDeclareTheVersionOptionsOfTheirTypeScriptApi() {
+    let checks = KubeVersionOptions(checkPreferredVersion: true)
+    #expect(CustomResourceDefinition.versionOptions == checks)
+    #expect(MutatingAdmissionPolicy.versionOptions == checks)
+    #expect(MutatingAdmissionPolicyBinding.versionOptions == checks)
+    #expect(ValidatingAdmissionPolicy.versionOptions == .fixed)
+  }
+
+  @Test func crdResourceUrlIsTheCustomResourcesRoute() throws {
+    #expect(try crd("apiextensions.k8s.io/v1", #"{\#(names)}"#).resourceUrl == "/crd/example.com/widgets")
+  }
+
+  @Test func runtimeClassListsMapsInJavaScriptOrder() throws {
+    let runtime = try decode(
+      RuntimeClass.self,
+      #"{"metadata":{"name":"r"},"overhead":{"podFixed":{"b":"1","10":"x","9":"y"}},"scheduling":{"nodeSelector":{"10":"x","9":"y"}}}"#)
+    #expect(runtime.podFixed == "9: y, 10: x, b: 1")
+    #expect(runtime.nodeSelectors == ["9: y", "10: x"])
+  }
+
   @Test func crdPrefersTheStorageVersionWhenItIsServed() throws {
     let object = try crd(
       "apiextensions.k8s.io/v1",
@@ -173,7 +193,7 @@ import Testing
       "nonResourceRules":[{"verbs":["get"],"nonResourceURLs":["/healthz"]}]}}
       """#)
     #expect(review.resourceRules.first?.resources == ["pods", "deployments.apps", "replicasets.apps"])
-    #expect(review.resourceRules.last?.resources == ["x"] && review.resourceRules.last?.apiGroups == [])
+    #expect(review.resourceRules.last?.resources == ["x.undefined"] && review.resourceRules.last?.apiGroups == [])
     #expect(review.nonResourceRules.first?.nonResourceURLs == ["/healthz"] && review.nonResourceRules.first?.resources == [])
   }
 }
