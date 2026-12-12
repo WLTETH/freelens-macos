@@ -493,3 +493,82 @@ func pagedPods(count: Int, namespace: String = "default", version: String = "100
     #expect(sorted(["name1", "name01"]) == ["name01", "name1"])
   }
 }
+
+@Suite struct KubeObjectStoreLookupTests {
+  func loaded() async -> KubeObjectStore<TestPod> {
+    let owner = KubeOwnerReference(apiVersion: "apps/v1", kind: "ReplicaSet", name: "rs", uid: "o")
+    let items = [
+      TestPod("a", namespace: "x", labels: ["app": "web", "tier": "front"], owners: [owner]),
+      TestPod("b", namespace: "y", labels: ["app": "web"]),
+      TestPod("c", namespace: "x", labels: ["app": "db"], owners: [KubeOwnerReference(kind: "ReplicaSet", name: "other")]),
+      TestPod("d", namespace: nil),
+    ]
+    let transport = StubTransport(send: { _ in KubeResponse(status: 200, body: listJSON(items, version: "1")) })
+    let store = KubeObjectStore<TestPod>(
+      client: KubeClient(transport: transport), resource: pods,
+      filter: NamespaceFilter(allNamespaces: ["x", "y"], selectedNamespaces: ["x"]), options: fastOptions)
+    await store.loadAll()
+    return store
+  }
+
+  @Test func looksUpByIdPathAndName() async {
+    let store = await loaded()
+
+    #expect(await store.item(id: "uid-x-a")?.name == "a")
+    #expect(await store.item(path: "/api/v1/namespaces/y/pods/b")?.name == "b")
+    #expect(await store.item(path: "/nope") == nil)
+    #expect(await store.item(name: "c")?.namespace == "x")
+    #expect(await store.item(name: "c", namespace: "y") == nil)
+  }
+
+  @Test func selectsByNamespace() async {
+    let store = await loaded()
+
+    #expect(await store.items(inNamespaces: ["x"]).map(\.name) == ["a", "c"])
+    #expect(await store.items(inNamespaces: []).count == 4)
+    #expect(await store.items(inNamespaces: [], strict: true).isEmpty)
+    // A cluster-wide item is in no namespace.
+    #expect(await store.items(inNamespaces: ["x", "y"]).map(\.name) == ["a", "b", "c"])
+    #expect(await store.totalCount == 3)
+  }
+
+  @Test func selectsByLabel() async {
+    let store = await loaded()
+
+    #expect(await store.items(withLabels: ["app=web"]).map(\.name) == ["a", "b"])
+    #expect(await store.items(withLabels: ["app=web", "tier=front"]).map(\.name) == ["a"])
+    #expect(await store.items(withLabels: ["app": "db"]).map(\.name) == ["c"])
+    #expect(await store.items(withLabels: ["app": "none"]).isEmpty)
+  }
+
+  @Test func selectsByOwnerReference() async {
+    let store = await loaded()
+
+    #expect(await store.items(ownedByKind: "ReplicaSet", name: "rs", namespace: "x").map(\.name) == ["a"])
+    #expect(await store.items(ownedByKind: "ReplicaSet", name: "rs", namespace: "x", apiVersion: "v1").isEmpty)
+    #expect(await store.items(ownedByKind: "ReplicaSet", name: "other", namespace: "x").map(\.name) == ["c"])
+    #expect(await store.items(ownedByKind: "ReplicaSet", name: "rs", namespace: "y").isEmpty)
+  }
+
+  @Test func keepsASelection() async {
+    let store = await loaded()
+    let items = await store.snapshot.items
+
+    #expect(await store.isSelectedAll() == false)
+    await store.select(items[0])
+    #expect(await store.isSelected(items[0]))
+    #expect(await store.selectedItems.map(\.name) == ["a"])
+    #expect(await store.snapshot.selectedIds == [items[0].id])
+
+    await store.toggleSelectionAll()
+    #expect(await store.isSelectedAll())
+    await store.toggleSelectionAll()
+    #expect(await store.selectedItems.isEmpty)
+
+    await store.toggleSelection(items[1])
+    await store.unselect(items[1])
+    await store.select(items[2])
+    await store.resetSelection()
+    #expect(await store.snapshot.selectedIds.isEmpty)
+  }
+}

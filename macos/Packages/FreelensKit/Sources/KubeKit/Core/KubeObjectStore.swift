@@ -11,6 +11,8 @@ public struct KubeStoreSnapshot<T: KubeObject>: Sendable {
   public var isLoading: Bool
   public var isLoaded: Bool
   public var failedLoading: Bool
+  /// The ids of the items the user selected.
+  public var selectedIds: Set<String>
   /// Grows with every change of the items.
   public var generation: Int
 }
@@ -67,6 +69,9 @@ public actor KubeObjectStore<T: KubeObject> {
   // The items in order, with a hole for each one a flush deleted until the flush ends.
   private var items: [T] = []
   private var indexByUID: [String: Int] = [:]
+  // The first item of each self link, as `find` over the items would return it.
+  private var byPath: [String: T] = [:]
+  private var selectedIds: Set<String> = []
   private var generation = 0
   private var isLoading = false
   private var isLoaded = false
@@ -98,7 +103,8 @@ public actor KubeObjectStore<T: KubeObject> {
 
   public var snapshot: KubeStoreSnapshot<T> {
     KubeStoreSnapshot(
-      items: items, isLoading: isLoading, isLoaded: isLoaded, failedLoading: failedLoading, generation: generation)
+      items: items, isLoading: isLoading, isLoaded: isLoaded, failedLoading: failedLoading,
+      selectedIds: selectedIds, generation: generation)
   }
 
   /// The items of the selected namespaces, and the cluster-wide ones.
@@ -109,7 +115,88 @@ public actor KubeObjectStore<T: KubeObject> {
     publish()
   }
 
+  /// The number of items in the selected namespaces, as `getTotalCount`.
+  public var totalCount: Int { contextItems.count }
+
   public func item(id: String) -> T? { indexByUID[id].map { items[$0] } }
+
+  /// The item with `selfLink`, `getByPath`.
+  public func item(path: String) -> T? { byPath[path] }
+
+  /// The items in `namespaces`. When there are none, all items, or with `strict` none.
+  public func items(inNamespaces namespaces: [String], strict: Bool = false) -> [T] {
+    if !namespaces.isEmpty {
+      let selected = Set(namespaces)
+      return items.filter { item in item.namespace.map(selected.contains) ?? false }
+    }
+    return strict ? [] : items
+  }
+
+  /// The items that have every one of `labels`, written `name=value`.
+  public func items(withLabels labels: [String]) -> [T] {
+    items.filter { item in
+      let own = Set(item.labels.map { "\($0.key)=\($0.value)" })
+      return labels.allSatisfy(own.contains)
+    }
+  }
+
+  /// The items whose labels have each of these values.
+  public func items(withLabels labels: [String: String]) -> [T] {
+    items.filter { item in labels.allSatisfy { item.labels[$0.key] == $0.value } }
+  }
+
+  /// The items of `namespace` that name the object as an owner. Without an `apiVersion` any
+  /// version matches.
+  public func items(ownedByKind kind: String, name: String, namespace: String, apiVersion: String? = nil) -> [T] {
+    items.filter { item in
+      item.namespace == namespace
+        && item.ownerReferences.contains {
+          (apiVersion == nil || apiVersion == "" || $0.apiVersion == apiVersion) && $0.kind == kind && $0.name == name
+        }
+    }
+  }
+
+  // MARK: Selection
+
+  public var selectedItems: [T] { items.filter { selectedIds.contains($0.id) } }
+
+  public func isSelected(_ item: T) -> Bool { selectedIds.contains(item.id) }
+
+  public func select(_ item: T) {
+    selectedIds.insert(item.id)
+    publish()
+  }
+
+  public func unselect(_ item: T) {
+    selectedIds.remove(item.id)
+    publish()
+  }
+
+  public func toggleSelection(_ item: T) {
+    if selectedIds.contains(item.id) { selectedIds.remove(item.id) } else { selectedIds.insert(item.id) }
+    publish()
+  }
+
+  /// Selects all of `visibleItems` (all items by default), or unselects them when all are selected.
+  public func toggleSelectionAll(_ visibleItems: [T]? = nil) {
+    let visible = visibleItems ?? items
+    if visible.allSatisfy({ selectedIds.contains($0.id) }) {
+      for item in visible { selectedIds.remove(item.id) }
+    } else {
+      for item in visible { selectedIds.insert(item.id) }
+    }
+    publish()
+  }
+
+  public func isSelectedAll(_ visibleItems: [T]? = nil) -> Bool {
+    let visible = visibleItems ?? items
+    return !visible.isEmpty && visible.allSatisfy { selectedIds.contains($0.id) }
+  }
+
+  public func resetSelection() {
+    selectedIds.removeAll()
+    publish()
+  }
 
   public func item(name: String, namespace: String? = nil) -> T? {
     items.first { $0.name == name && (namespace.map { $0.isEmpty } ?? true || $0.namespace == namespace) }
@@ -193,6 +280,7 @@ public actor KubeObjectStore<T: KubeObject> {
         onLoadFailure(KubeStoreError.failedToLoad(resource.plural, error))
         // Loading all: nothing may stay on display.
         clearItems()
+        selectedIds.removeAll()
         return []
       }
     }
@@ -252,8 +340,10 @@ public actor KubeObjectStore<T: KubeObject> {
   private func replaceItems(_ next: [T]) {
     items = next
     indexByUID = Dictionary(minimumCapacity: next.count)
+    byPath = [:]
     for (index, item) in next.enumerated() {
       if indexByUID[item.id] == nil { indexByUID[item.id] = index }
+      if let link = item.selfLink, byPath[link] == nil { byPath[link] = item }
     }
     generation += 1
   }
@@ -264,6 +354,7 @@ public actor KubeObjectStore<T: KubeObject> {
 
   private func reset() {
     clearItems()
+    selectedIds.removeAll()
     isLoaded = false
     loadedNamespaces = nil
   }
@@ -288,19 +379,16 @@ public actor KubeObjectStore<T: KubeObject> {
   }
 
   private func put(_ object: T) {
+    var next = items
     if let index = indexByUID[object.id] {
       let previous = items[index]
-      items[index] = object
-      if order(previous, object) || order(object, previous) {
-        replaceItems(items.stableSorted(by: order))
-      } else {
-        generation += 1
-      }
+      next[index] = object
+      if order(previous, object) || order(object, previous) { next = next.stableSorted(by: order) }
     } else {
-      var next = items
       next.append(object)
-      replaceItems(next.stableSorted(by: order))
+      next = next.stableSorted(by: order)
     }
+    replaceItems(next)
     publish()
   }
 
