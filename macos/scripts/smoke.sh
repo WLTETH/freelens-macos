@@ -58,7 +58,8 @@ codesign --verify --deep --strict "$APP" || fail "the signature of the app is no
 step "the app bundles $SIDECAR"
 
 step "start the app"
-"$APP/Contents/MacOS/Freelens" >/dev/null 2>&1 &
+# Its own data directory keeps the app away from the settings of an installed Freelens.
+FREELENS_INTEGRATION_TESTING_DIR="$WORK/app-data" "$APP/Contents/MacOS/Freelens" >/dev/null 2>&1 &
 APP_PID=$!
 PIDS="$PIDS $APP_PID"
 sleep 3
