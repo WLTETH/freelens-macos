@@ -276,7 +276,8 @@ func pagedPods(count: Int, namespace: String = "default", version: String = "100
     first.finish(throwing: URLError(.networkConnectionLost))
     #expect(await eventually { transport.requests.filter { $0.path.contains("watch=1") }.count == 2 })
     #expect(transport.requests.last?.path.contains("resourceVersion=7") == true)
-    #expect(reconnect.failures == [1])
+    // A stream that breaks after it connected is the end of the stream, not a failure.
+    #expect(reconnect.failures.isEmpty)
 
     second.send(watchLine("ADDED", TestPod("c", version: "8")))
     #expect(await eventually { await store.snapshot.items.count == 3 })
@@ -343,6 +344,61 @@ func pagedPods(count: Int, namespace: String = "default", version: String = "100
     try await Task.sleep(for: .milliseconds(100))
 
     #expect(transport.requests.filter { $0.path.contains("watch=1") }.count == 1)
+    #expect(reconnect.failures.isEmpty)
+  }
+
+  @Test func retriesAnErrorEventOf404Or401AndAnHTTP410() async throws {
+    for (httpStatus, event) in [
+      (200, #"{"type":"ERROR","object":{"kind":"Status","apiVersion":"v1","code":404,"message":"x"}}"#),
+      (200, #"{"type":"ERROR","object":{"kind":"Status","apiVersion":"v1","code":401,"message":"x"}}"#),
+      (410, ""),
+      (500, ""),
+    ] {
+      let connections = Mutex(0)
+      let lists = Mutex(0)
+      let reconnect = CountingReconnect()
+      let transport = StubTransport(
+        send: { _ in
+          lists.withLock { $0 += 1 }
+          return KubeResponse(status: 200, body: listJSON([], version: "1"))
+        },
+        stream: { _ in
+          connections.withLock { $0 += 1 }
+          let feed = WatchFeed(status: httpStatus)
+          if !event.isEmpty { feed.send(Data(event.utf8)) }
+          return feed.response
+        })
+      let store = store(transport, reconnect: reconnect)
+      await store.loadAll()
+
+      let subscription = await store.subscribe()
+      #expect(await eventually { connections.withLock { $0 } >= 2 })
+      subscription.cancel()
+
+      // Retried after a wait, and no reload.
+      #expect(reconnect.failures.first == 1)
+      #expect(lists.withLock { $0 } == 1)
+    }
+  }
+
+  @Test func restartsAfterTheDelayWithoutCountingAFailureWhenTheStreamBreaks() async throws {
+    let connections = Mutex(0)
+    let reconnect = CountingReconnect()
+    let transport = StubTransport(
+      send: { _ in KubeResponse(status: 200, body: listJSON([], version: "1")) },
+      stream: { _ in
+        connections.withLock { $0 += 1 }
+        let feed = WatchFeed()
+        feed.finish(throwing: URLError(.networkConnectionLost))
+        return feed.response
+      })
+    let store = store(transport, reconnect: reconnect)
+    await store.loadAll()
+
+    let subscription = await store.subscribe()
+    #expect(await eventually { connections.withLock { $0 } >= 3 })
+    subscription.cancel()
+
     #expect(reconnect.failures.isEmpty)
   }
 

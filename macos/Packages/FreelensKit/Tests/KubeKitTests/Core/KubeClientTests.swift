@@ -203,7 +203,7 @@ import Testing
     feed.finish()
     let transport = StubTransport(stream: { _ in feed.response })
 
-    await #expect(throws: KubeError.status(KubeStatus(code: 404, status: "Failure"))) {
+    await #expect(throws: KubeError.http(404)) {
       _ = try await KubeClient(transport: transport).watch(TestPod.self, resource: pods, resourceVersion: "5")
     }
   }

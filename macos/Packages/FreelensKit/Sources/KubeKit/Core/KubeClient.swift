@@ -182,7 +182,8 @@ public struct KubeClient: Sendable {
   // MARK: Watch
 
   /// One watch request. The stream ends when the server closes it, and throws when the
-  /// request fails or the server sends an `ERROR` event. Cancelling the consumer closes the request.
+  /// request fails (`KubeError.http` for an HTTP error, any other error for a lost
+  /// connection) or the server sends an `ERROR` event (`KubeError.status`). Cancelling the consumer closes the request.
   public func watch<T: KubeObject>(
     _ type: T.Type, resource: KubeResource, namespace: String = "", resourceVersion: String?,
     timeoutSeconds: Int? = 600
@@ -190,11 +191,9 @@ public struct KubeClient: Sendable {
     let query = KubeQuery(resourceVersion: resourceVersion, timeoutSeconds: timeoutSeconds, watch: true)
     let response = try await transport.stream(KubeRequest(path: path(resource.collectionPath(namespace: namespace), query)))
 
-    guard (200..<300).contains(response.status) else {
-      var body = Data()
-      do { for try await line in response.lines { body.append(line) } } catch {}
-      throw Self.failure(status: response.status, body: body)
-    }
+    // The status of the response alone, as the TypeScript watch hands the store the failed
+    // `Response`: the store tells it from the `Status` of an `ERROR` event.
+    guard (200..<300).contains(response.status) else { throw KubeError.http(response.status) }
 
     let (events, continuation) = AsyncThrowingStream<WatchEvent<T>, Error>.makeStream()
     let task = Task {

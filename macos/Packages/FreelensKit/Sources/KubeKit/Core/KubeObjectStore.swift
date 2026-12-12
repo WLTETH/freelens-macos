@@ -363,7 +363,8 @@ public actor KubeObjectStore<T: KubeObject> {
 
       do {
         try await watchOnce(namespace, failures: &failures)
-        // The server closed the stream, as it does at the timeout: start again.
+        // The stream ended, as it does at the timeout, or broke after it connected: start
+        // again after a pause. This is no failure, as in `KubeApi.watch`.
         try await sleep(options.restartDelay)
       } catch KubeError.watchStalled {
         continue
@@ -371,10 +372,10 @@ public actor KubeObjectStore<T: KubeObject> {
         if isAbortError(error) || Task.isCancelled { return }
 
         switch error as? KubeError {
-        case .some(let kubeError) where kubeError.code == 404 || kubeError.code == 401:
+        case .http(let code) where code == 404 || code == 401:
           // The API has gone, or the credentials are not permitted: do not retry.
           return
-        case .some(let kubeError) where kubeError.code == 410:
+        case .status(let status) where status.code == 410:
           // The resource version has gone: reload, which gives a new one.
           do { try await sleep(options.reloadDelay) } catch { return }
           if namespace.isEmpty {
@@ -383,6 +384,8 @@ public actor KubeObjectStore<T: KubeObject> {
             await loadAll(namespaces: [namespace], onLoadFailure: onLoadFailure)
           }
         default:
+          // Any other failure to connect, or another `ERROR` event, including a 401 or 404
+          // in one: try again after the wait the reconnect policy decides.
           failures += 1
           do { try await reconnect.wait(failures: failures) } catch { return }
         }
@@ -407,7 +410,15 @@ public actor KubeObjectStore<T: KubeObject> {
 
     try await withThrowingTaskGroup(of: Void.self) { group in
       group.addTask {
-        for try await event in events { await self.receive(event, namespace: namespace) }
+        do {
+          for try await event in events { await self.receive(event, namespace: namespace) }
+        } catch let error as KubeError {
+          // An `ERROR` event: the caller decides.
+          throw error
+        } catch {
+          // The connection broke after it was accepted: the same as the end of the stream.
+          if isAbortError(error) { throw error }
+        }
       }
       group.addTask {
         try await sleep(stall)
