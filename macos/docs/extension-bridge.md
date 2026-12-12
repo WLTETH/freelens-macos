@@ -1,0 +1,238 @@
+# Extension bridge design
+
+This document is the design for the extension system in the native macOS app. It maps each renderer registration of [C6](../../docs/extensions/api.md#c6-registration-and-the-extension-instance) to a native slot. It also lists each change to the extension API contract that a WKWebView host forces. **The user must approve the list in "Contract changes for approval" before T32 starts.**
+
+This is a design only. It does not change code or extension behaviour.
+
+Terms:
+
+- **Sidecar**: the headless Electron main process (T04). Extension main entries run there, as today.
+- **Control channel**: the WebSocket between the Swift app and the sidecar (`macos/contract/protocol.md`).
+- **Extension host bundle**: the web bundle of T32. It loads the renderer entries of extensions and the host's renderer API (`Renderer`, `Common`, the singletons of C3).
+- **Frame context**: one JavaScript context that runs the extension host bundle. It replaces one Electron renderer frame.
+- **Slot**: a place in the native UI where the output of a registration appears.
+
+## The constraint that drives the design
+
+Each WKWebView has its own JavaScript context. Two web views cannot share objects, a React tree or a mobx instance. A React component can only paint inside the web view that runs it.
+
+Today, all registrations of one frame (the root frame, or the frame of one cluster) run in one context. A page, a status bar item and a details item of one extension share module state, mobx stores and one React tree. `ErrorBoundary` and `Animate` need the host's React tree (C5, "The generic components"). Extensions depend on this.
+
+So the design keeps **one frame context per Electron frame**, and does not put each slot in its own web view. See "Rejected alternatives".
+
+## Design
+
+### Frame contexts
+
+| Frame context   | Replaces                                       | Lifetime                                                    | Registrations it reads                                                                                                                                                                                                                       |
+| --------------- | ---------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Root context    | the root frame of the main window              | the life of the main window                                 | `globalPages`, `appPreferences`, `appPreferenceTabs`, `entitySettings`, `statusBarItems`, `topBarItems`, `welcomeMenus`, `catalogEntityDetailItems`, `additionalCategoryColumns`, `customCategoryViews`, `commands`, `protocolHandlers`      |
+| Cluster context | the `<clusterId>.renderer.freelens.app` iframe | the same as the cluster iframe in Electron, one per cluster | `clusterPages`, `clusterPageMenus`, `clusterFrameComponents`, `kubeObjectDetailItems`, `kubeObjectMenuItems`, `kubeWorkloadsOverviewItems`, `kubeObjectHandlers`, `customResources`, `customResourceColumns`, `commands`, `protocolHandlers` |
+
+Each frame context loads every enabled extension once, runs `onActivate`, and keeps the instance until the extension is disabled or the context closes. This is the same instance count as in Electron today.
+
+The native app has one main window, as the Electron app has. If the native app opens more windows later, each window gets its own root context. That multiplies extension instances, so it needs approval first.
+
+### The overlay web view
+
+Each frame context runs in one WKWebView. The web view is a **transparent overlay** above the native content of its area:
+
+- The root overlay covers the content view of the main window.
+- A cluster overlay covers the cluster area (cluster sidebar, main area, dock). Only the overlay of the visible cluster is shown. The others stay alive and hidden, as hidden cluster iframes do in Electron.
+
+The overlay paints only inside slot rectangles. Native code reports the rectangle of each slot to the overlay. Outside the slots, the overlay is fully transparent and `hitTest(_:)` returns `nil`, so mouse events go to the native views below.
+
+**Slot groups.** Each native scroll container that holds slots (the cluster sidebar, a list, a details panel, the preferences pane) is one slot group. Native code reports the visible rectangle of the group and its scroll offset. The overlay clips the group to that rectangle and moves it with one CSS `transform`. Slots inside a group use positions in the coordinates of the group, so a scroll changes one value per group, not one value per slot.
+
+**Occluders.** Native views that must be above extension content in the same window (the details drawer that slides over a page, the dock when it grows) are reported as occluder rectangles. The overlay cuts them out of every slot group with `clip-path`.
+
+**Size.** A slot with a native size (a page, a preferences row) gets its size from native layout. A slot with an intrinsic size (a status bar item, a menu item, a list cell, a details item) reports its content size to native code through a `ResizeObserver`, and native layout reserves that space.
+
+**Portals.** Tooltips, menus, `Select` dropdowns, dialogs and notifications that extension code opens render in the overlay above everything, across the whole area of the overlay. They are not clipped to their slot.
+
+**Toolbar.** The `NSToolbar` is not in the content view, so the root overlay cannot paint there. A `topBarItems` slot is a native placeholder `NSToolbarItem`. The root context renders the item into the overlay at the screen position of the placeholder, with the window's full-size content view, and the placeholder forwards mouse events to the overlay. T33 verifies this approach first; see "Risks".
+
+**Focus and keys.** When the user clicks into a slot, the overlay becomes first responder. Keys then go to the web content. Native shortcuts of the app menu still work, because the menu sees key equivalents first.
+
+**Appearance.** The extension host bundle keeps the theme CSS custom properties (`docs/themes.md`) and the shared component classes. The native app sets the active theme on each frame context when it changes, so `Renderer.Theme.activeTheme` and `var(--…)` keep their current values. Extension content is content, so it gets no Liquid Glass. Native code draws the slot background with the theme's content color.
+
+### Data slots
+
+Some registrations hold data and callbacks, not React components. Native code shows these with native controls. The frame context runs the callbacks:
+
+- The frame context sends a snapshot of the data to native code, and a new snapshot when a mobx value changes (for example `visible`, `enabled`, a `title` function).
+- Native code calls a callback through the bridge with an ID and arguments. The frame context runs it and sends the result.
+- Synchronous callbacks that native code needs at once (`sortCallback`, `searchFilter`, `isActive`) are computed in advance. The frame context computes them for each entity when the entity list changes, and sends the results with the snapshot.
+
+### Message paths
+
+| Path                                                                                              | Transport                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| frame context to native                                                                           | `WKScriptMessageHandlerWithReply`, one handler name per frame context                                                                                                      |
+| native to frame context                                                                           | `callAsyncJavaScript(_:arguments:in:contentWorld:)` into a private `WKContentWorld` of the host bundle                                                                     |
+| frame context to sidecar (`Renderer.Ipc`, request channels, `ExtensionStore` sync, `Credentials`) | the frame context sends to native, and native forwards on the control channel as `request`, `message` and `subscribe` frames                                               |
+| extension files (`freelens-extension://`)                                                         | a `WKURLSchemeHandler` for the same scheme and the same URLs as today; native reads the files through the sidecar or from the install directory, with the MIME rules of C4 |
+| Kubernetes API from the frame context (`K8sApi.forCluster`, `KubeJsonApi`, watches)               | a `WKURLSchemeHandler` that forwards to the freelens-proxy with the pinned certificate and the bearer token of the handshake. The proxy token never enters the web view    |
+
+The bridge carries values with a tagged encoding of the structured clone types (`undefined`, `NaN`, `Infinity`, `-0`, `BigInt`, `Date`, `RegExp`, `Map`, `Set`, `ArrayBuffer`, typed arrays, `Error`, and cyclic references). Plain JSON cannot carry these, and `Renderer.Ipc` promises structured cloning today. See CC-3.
+
+### The sidecar side
+
+Extension main entries stay in the sidecar. Main receives a message from a frame context through the control channel, not through `ipcRenderer`. The sidecar emits it on `ipcMain` with a stand-in event, so `Main.Ipc.listen` and `Main.Ipc.handle` keep working. See CC-4.
+
+`Main.Ipc` broadcasts and the host's broadcasts to renderers go to every frame context through native code, in place of `webContents.send`.
+
+## Slot map
+
+Owner is the task that adds the native hook point. T33 adds the web view side of every slot.
+
+| Registration (C6)            | Context        | Kind                    | Native slot                                                                                                                                                                                                                                                                                                                                                                   | Owner                                          |
+| ---------------------------- | -------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `globalPages`                | root           | component, native size  | The main area for the route `/extension/<name>/<id>`. The route model of T12 has an "extension page" case that holds the extension ID, page ID and query.                                                                                                                                                                                                                     | T12                                            |
+| `clusterPages`               | cluster        | component, native size  | The cluster main area for the cluster route of the page. The same route case, with the cluster ID.                                                                                                                                                                                                                                                                            | T18                                            |
+| `clusterPageMenus`           | cluster        | data plus components    | One row of the cluster sidebar `List`, with parent and child rows from `id` and `parentId`, in `orderNumber` order. The row is native (selection, disclosure, Liquid Glass sidebar). `title` (a React node) and `Icon` render in an intrinsic-size slot inside the row. `target` drives native navigation. `visible` comes in the snapshot.                                   | T18                                            |
+| `clusterFrameComponents`     | cluster        | component, no box       | The root of the cluster overlay. Mounted while the cluster context lives, with no slot rectangle. What it renders through a portal (a dialog, a notification) shows in the overlay.                                                                                                                                                                                           | T33                                            |
+| `appPreferences`             | root           | components, native size | A row in the extension's tab of the native Preferences (or in the tab named by `showInPreferencesTab`). The native row shows `title`. `Input` and `Hint` render in two slots of the row.                                                                                                                                                                                      | T16                                            |
+| `appPreferenceTabs`          | root           | data                    | A native tab in Preferences, in `orderNumber` order, shown while `visible` is true. Its rows are the `appPreferences` items with its `id`.                                                                                                                                                                                                                                    | T16                                            |
+| `entitySettings`             | root           | component, native size  | A native section in entity settings, grouped by `group` and ordered by `priority`, for entities of `kind` and `apiVersions`. The section title is native. `View` renders in a slot of the section.                                                                                                                                                                            | T17                                            |
+| `statusBarItems`             | root           | component, intrinsic    | An item of the native status bar, on the side from `components.position` (right by default). `item` (legacy node or function) and `components.Item` render in a slot. `visible` comes in the snapshot.                                                                                                                                                                        | T12                                            |
+| `topBarItems`                | root           | component, intrinsic    | A placeholder `NSToolbarItem` after the native top bar items. See "Toolbar".                                                                                                                                                                                                                                                                                                  | T12                                            |
+| `kubeObjectDetailItems`      | cluster        | component, intrinsic    | A section of the native details panel for objects of `kind` and `apiVersions`, ordered by `priority` among the native sections in the same way as today (C6 order rules). `Details` gets `object`. `visible` comes in the snapshot.                                                                                                                                           | T19–T25 through the shared details view of T11 |
+| `kubeObjectMenuItems`        | cluster        | component, intrinsic    | The native object menu shows a native item for each registration. In the toolbar of the details panel (`toolbar: true`) and in the list row menu, the `MenuItem` renders in a slot. In an `NSMenu`, the item shows the text and icon that the frame context reads from the rendered `MenuItem`, and a click calls the `onClick` of the rendered element. See CC-7.            | T11                                            |
+| `kubeWorkloadsOverviewItems` | cluster        | component, intrinsic    | A section of the native workloads overview, ordered by `priority`, shown while `visible` is true.                                                                                                                                                                                                                                                                             | T20                                            |
+| `commands`                   | both           | data plus callbacks     | Native command palette entries. `title`, `scope` and `isActive` come in the snapshot for the active entity. Selecting an entry calls `action` in the frame context; its `navigate` goes to the native router.                                                                                                                                                                 | T30                                            |
+| `welcomeMenus`               | root           | data plus callback      | A native item of the welcome screen with `title` and `icon` (a Material icon name, drawn with the same icon font as today). A click calls `click`.                                                                                                                                                                                                                            | T15                                            |
+| `catalogEntityDetailItems`   | root           | component, intrinsic    | A section of the native catalog entity details panel for `kind` and `apiVersions`, ordered by `priority`.                                                                                                                                                                                                                                                                     | T15                                            |
+| `additionalCategoryColumns`  | root           | data plus component     | A column of the native catalog table for `group` and `kind`. The header is native, from `titleProps.title`. Each visible cell is a slot for `renderCell(entity)` in the slot group of the table. Sort keys and search strings come in the snapshot.                                                                                                                           | T15                                            |
+| `customCategoryViews`        | root           | component, native size  | A view above or below the native catalog table for the category, by `priority` as today (below 50 above the table, others below). `View` gets `category`.                                                                                                                                                                                                                     | T15                                            |
+| `kubeObjectHandlers`         | cluster        | callback                | When a native object menu opens, native code asks the frame context to run every `onContextMenuOpen` for the object, and adds the returned items (`title`, `icon`, `id`) to the menu. A click calls `onClick(object)`. To keep `NSMenu` synchronous, the frame context runs the handlers when the object is selected or the row is hovered, and native code uses that result. | T11                                            |
+| `customResources`            | cluster        | data                    | The native Custom Resources tree of the sidebar leaves out the listed group and plural pairs, with the rules of C6.                                                                                                                                                                                                                                                           | T25                                            |
+| `customResourceColumns`      | cluster        | data plus components    | In the native custom resource list and details: a `hidden` column is left out; a `Render` column has a slot per visible cell, in the slot group of the table, and a `DrawerItem`-style native row with a slot in the details. Sorting uses the raw value, as today. Errors fall back to the host's text, as today.                                                            | T25                                            |
+| `protocolHandlers`           | both, and main | callback                | Native code receives `freelens://` links (T14) and sends them to the sidecar, which routes them as today: to main handlers and to each frame context.                                                                                                                                                                                                                         | T14                                            |
+| `terminalShellEnvModifier`   | main           | callback                | Unchanged. It runs in the sidecar when a local shell opens.                                                                                                                                                                                                                                                                                                                   | T28                                            |
+
+### Imperative renderer API
+
+These members of `Renderer` change native state. The frame context forwards them to native code and keeps a mirror of the native state for reads:
+
+| Member                                                                                                                            | Native target                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `Renderer.Navigation.navigate`, `LensRendererExtension#navigate`, `navigateToPreferences`, `isActiveRoute`, `createPageParam`     | the native router (T12). Page parameters are the query of the native route, as they are the query of the frame URL today. See CC-5. |
+| `Renderer.Navigation.showDetails`, `hideDetails`, `getDetailsUrl`, `getMaybeDetailsUrl`, `showEntityDetails`, `hideEntityDetails` | the native details panel (T11, T15)                                                                                                 |
+| `Renderer.Component.Notifications.*`, `notificationsStore`                                                                        | native notifications (T11). A message that is a React node renders in a slot inside the native notification.                        |
+| `Renderer.Component.ConfirmDialog.open`, `confirm`                                                                                | the native confirm dialog (T11). A `message` that is a React node renders in a slot inside the dialog.                              |
+| `Renderer.Component.createTerminalTab`, `terminalStore`, `terminalStore.sendCommand`, `TerminalStore`                             | the native dock terminal (T28). `terminalStore` reads a mirror of the native tabs.                                                  |
+| `Renderer.Component.logTabStore` and its `createPodTab`, `createWorkloadTab`, `renameTab`                                         | the native dock logs (T29). `logTabStore` reads a mirror of the native tabs.                                                        |
+| `Renderer.Component.CommandOverlay`                                                                                               | the native command palette (T30). A component given to `open` renders in a slot inside the palette.                                 |
+| `Main.Navigation.navigate`                                                                                                        | the native router, through the control channel                                                                                      |
+
+Components that extension pages render themselves (`KubeObjectListLayout`, `Table`, `Drawer`, `MonacoEditor`, `FilePicker`, `PathPicker` and the others of `Renderer.Component`) stay web components in the frame context. They look the same as today, not like the native views.
+
+## Contract changes for approval
+
+Each item names the contract section, what the contract says today, what the WKWebView host does, and what changes for an extension. "Forced" means no design of a WKWebView host can avoid it. "Avoidable" means T32 or T33 can avoid it at a cost; the cost and the recommendation are given.
+
+### CC-1. Node, Electron and `require` are gone from the renderer (C4) — forced
+
+- **Today.** C4 gives renderer code no guarantee of Node or Electron, but they are reachable. `globalThis.require` works and logs a deprecation warning once per extension and module id.
+- **WKWebView host.** WebKit has no Node and no Electron. `require`, `process`, `Buffer`, `global`, `__dirname`, `module`, `setImmediate` and every `node:` builtin do not exist. A call to `require` throws `ReferenceError`.
+- **Effect.** An extension that still uses Node or Electron in its renderer entry fails to load, or fails when the code runs. The migration guide already gives a replacement for each use.
+- **Document change.** In C4, replace the paragraph about the `require` warning with "Renderer code has no Node and no Electron. `require` is not defined." Remove the deprecation warning from the migration guide.
+
+### CC-2. The renderer `fetch` is WebKit's (C12) — forced
+
+- **Today.** C12: "In the renderer the global `fetch` is Chromium's, with the window session's settings". The session uses the system proxy, with a bypass for local addresses.
+- **WKWebView host.** The global `fetch` is WebKit's. It uses the macOS network settings: the system proxy and the system trust store. The host sets the proxy of the web view data store to match today's session (system proxy, local addresses direct). CORS applies as in Safari, with the frame context's origin (CC-6).
+- **Effect.** A request that works in Chromium works in WebKit in nearly all cases. Differences are in edge cases of CORS, cookies and HTTP/3. A server that answered only Chromium's user agent can answer differently.
+- **Document change.** In C12, "Chromium's" becomes "WebKit's, with the system's proxy and trust settings".
+
+### CC-3. `Renderer.Ipc` and `Main.Ipc` arguments go through an encoding, with a size limit (C4, migration guide) — avoidable, recommended to avoid
+
+- **Today.** The migration guide says a main handler "can return anything that survives structured cloning". Electron IPC applies structured cloning and has no small size limit.
+- **WKWebView host.** Values go through the WebKit message handler, the Swift app and the control channel. A frame of the control channel has at most 16 MiB.
+- **Recommendation.** T32 implements the tagged structured-clone encoding of "Message paths", and splits a large value across frames. Then the only change is: `ArrayBuffer` transfer lists and `MessagePort` objects are not supported. Electron IPC supports `MessagePort` only through `postMessage`, which `Renderer.Ipc` does not expose, so in practice nothing changes.
+- **If not avoided.** Values become JSON: `Date` becomes a string, `Map`, `Set` and typed arrays become plain objects or arrays, `undefined` in an array becomes `null`, and a value above about 16 MiB fails.
+
+### CC-4. The `event` of a `Main.Ipc` handler is a stand-in (C11, migration guide) — forced
+
+- **Today.** `Main.Ipc.listen` and `handle` call the listener with an `Electron.IpcMainEvent` or `IpcMainInvokeEvent`. Its `sender` is the `WebContents` of the window, and `senderFrame`, `processId` and `frameId` are real. The migration guide says "`Main.Ipc` is unchanged, since main has Electron".
+- **WKWebView host.** No `WebContents` sends the message. The event is a stand-in object. It has no `sender`, `senderFrame`, `processId` or `frameId` that Electron can use, and `event.reply` and `event.returnValue` do nothing.
+- **Effect.** A handler that reads only the arguments works. A handler that sends back through `event.sender.send` or `event.reply` does not reach the renderer; it uses `Main.Ipc.broadcast` instead.
+- **Document change.** State in the migration guide and in the type comment that only the arguments of a `Main.Ipc` event are guaranteed, as already stated for `Renderer.Ipc`. Keep the Electron types, so no extension stops compiling.
+
+### CC-5. Navigation does not use the frame's browser history (C9) — forced
+
+- **Today.** C9: `Renderer.Navigation.navigate(location)` pushes the location "onto the browser history of the frame the call runs in", and "the browser resolves a relative pathname against the current URL". Page parameters are the query of the frame URL.
+- **WKWebView host.** The route lives in the native router, not in the URL of the web view. The host resolves a relative pathname against the current route, which gives the same result as today, and logs the same warning. `window.location`, `window.history`, `popstate` and `hashchange` in a frame context do not show the app route.
+- **Effect.** An extension that calls the API works as today. An extension that reads `window.location` to find the current page, or listens to `popstate`, does not see app navigation. It uses `Renderer.Navigation.isActiveRoute` or a page parameter.
+- **Document change.** In C9, describe navigation as "pushed onto the history of the frame's router" in place of "the browser history of the frame".
+
+### CC-6. The origin of renderer code and its web storage change (C4, Delivery) — forced
+
+- **Today.** Extension renderer code runs in the document of the root frame or of `<clusterId>.renderer.freelens.app`. `localStorage`, `sessionStorage`, IndexedDB and cookies belong to that origin, in Electron's profile.
+- **WKWebView host.** The documents of the frame contexts come from a custom scheme served by a `WKURLSchemeHandler`. The host keeps one origin for the root context and one per cluster, so the separation between clusters stays. Web storage is in a `WKWebsiteDataStore` per frame context. Data in Electron's profile is not copied.
+- **Effect.** Web storage that an extension wrote in its renderer is empty the first time the native app runs. `location.origin` has another value. Data in `Common.Store.ExtensionStore`, `Credentials` and `getExtensionFileFolder()` stays, because main keeps it.
+- **Document change.** In "Delivery", name the new document origins. Add to the migration guide: keep state in `ExtensionStore`, not in web storage.
+- **To verify in T32.** WebKit must treat the custom scheme as a secure context. Otherwise `crypto.randomUUID`, `crypto.subtle` and `navigator.clipboard` are missing, which breaks C4 ("what a browser page has … Web Crypto"). If the scheme is not secure, the host uses a scheme that WebKit treats as secure, and this item does not grow.
+
+### CC-7. Menu items in a native `NSMenu` show text and icon only (C6) — avoidable, decision needed
+
+- **Today.** A `kubeObjectMenuItems` `MenuItem` is a React component that renders inside the host's React menu, so it can render any markup (a badge, a sub-menu, a confirm step).
+- **WKWebView host.** A native `NSMenu` cannot hold web content. The design renders the `MenuItem` in the frame context, reads its text, its `Icon` and its `onClick`, and shows a native item that calls the handler.
+- **Effect.** A `MenuItem` that renders anything other than the usual `MenuItem` with an `Icon` and a text shows only its text. A nested menu or a control inside the item does not work in the context menu. In the details toolbar (`toolbar: true`) the item renders in a slot with full markup.
+- **Alternative, no change.** Show the object menu as a popover drawn in the overlay, not as an `NSMenu`. This keeps full markup, but the object menu is then not a native menu for any object kind, built-in kinds included.
+- **Decision for the user.** Approve the native menu with text and icon only, or keep the web popover menu.
+
+### CC-8. Main's Electron UI APIs have no host window (C4) — forced
+
+- **Today.** C4: "Main keeps both [Node and Electron]". Main code can use the host's `BrowserWindow`, `webContents`, `Menu`, `Tray`, `dialog` with the main window as parent, and `app.dock`.
+- **WKWebView host.** The sidecar has no window, no menu, no tray and no Dock icon. Node and the non-UI Electron APIs (`safeStorage`, `powerMonitor`, `shell`, `app.getPath`, `net`, `session` for main's own requests) keep working.
+- **Effect.** `BrowserWindow.getAllWindows()` and `webContents.getAllWebContents()` return no host window. A window an extension creates opens as a separate window without a Dock icon. A `dialog` has no parent window. `Menu.setApplicationMenu` and a new `Tray` have no effect on the native app. None of these is in the contract surface of C5.
+- **Document change.** In C4, change "Main keeps both" to "Main keeps Node and the Electron APIs that need no window".
+
+### CC-9. Document-wide events and the window around extension content (C4, C10) — forced
+
+- **Today.** The whole window is one document. A `keydown` or `pointerdown` listener on `document` or `window` sees every key and click in the window. CSS `position: fixed` and the viewport cover the window, and host layout classes (`.MainLayout` and the others) are in the same document.
+- **WKWebView host.** The document of a frame context sees only the events of its slots. A key goes to it only while focus is in extension content. A click on native UI does not reach it. The viewport is the area of the overlay. The host's own layout is native, so its layout classes are not in the document. The shared component classes of C10 stay.
+- **Mitigation.** Native code sends a synthetic `pointerdown` to the document of the frame context when the user clicks native UI. A "click outside closes" pattern then keeps working.
+- **Effect.** An extension shortcut bound on `document` works only while extension content has focus. Styles that target the host layout, which C10 does not include, do nothing.
+- **Document change.** In C10, state that only the shared component classes and the theme custom properties exist in the document of renderer code.
+
+### No change needed
+
+These contracts keep their guarantee with this design. T32 and T33 must test them:
+
+- C1, C13, C14: packaging, toolchain floors and versioning do not depend on the host.
+- C2, C3, C8: the frame context assigns `FreelensExtensionApi` with the same members and singletons, one React and one mobx per context.
+- C5: the namespace members stay. `Catalog.getAllClusters()` and `getClusterById()` stay observable, fed by sidecar events. `Credentials` and `ExtensionStore` go to main as today.
+- C6: every field has a slot (see the slot map). The failure modes stay: the host logs and skips a field it cannot read.
+- C7: the DI container stays in the host bundle.
+- C10: the stylesheet next to the renderer entry is linked as today, from the same scheme. Tailwind and `flexbox.scss` stay out.
+- C11: the declaration does not change.
+- C12 for clusters: `K8sApi.forCluster` and `KubeJsonApi.forCluster` go through the freelens-proxy as today.
+- C15: `Main.Shell` runs in the sidecar, unchanged.
+
+## Behaviour changes outside the contract
+
+These are not in `docs/extensions/api.md`, but some extensions can depend on them:
+
+- **DevTools.** Web Inspector replaces Chrome DevTools. The app enables `isInspectable` on frame contexts in development builds only.
+- **Extension pages look like the web host, not like native views.** An extension page that renders `KubeObjectListLayout` looks like the Electron app. Native lists and details look native. This is visible to users, and it is the result of keeping extension UI unchanged.
+- **Accessibility order.** VoiceOver reads overlay content as a web area inside the native window. The order of slot content among native elements follows the slot position. T34 checks it.
+- **Performance.** Each visible list cell of `additionalCategoryColumns` and `customResourceColumns` is a slot. A list with many such cells costs more than in Electron, where the cell was part of one DOM.
+- **Clipboard.** `navigator.clipboard.readText()` in WebKit shows the system "Paste" control before it returns. `writeText` needs a user action, as in Chromium.
+
+## Rejected alternatives
+
+- **One web view per slot.** Each slot gets its own context, so the page and the status bar item of one extension do not share state, `onActivate` runs once per slot, memory grows with the number of slots, and tooltips and menus are clipped to the slot. That breaks more of the contract (C2, C6, the shared React tree of C5) than the overlay does.
+- **Render to images.** Render slots in a hidden web view and show snapshots in native views. Text input, hover, focus and animation do not work, and VoiceOver reads nothing useful.
+- **Declarative-only extension UI.** Replace React components in registrations with data that native code renders. This removes most of `Renderer.Component` and breaks every extension.
+- **JavaScriptCore without a web view.** Data slots would work, but no component could render.
+
+## Risks for T32 and T33
+
+1. **Scroll sync.** The overlay must move slot groups in the same frame as native scrolling. T33 measures it in the details panel and the catalog table first. If the lag shows, a details panel with extension sections moves the whole panel content into the overlay.
+2. **Toolbar items.** The placeholder approach for `topBarItems` is the least certain part. If it fails, `topBarItems` render in a strip below the toolbar, in the content view, and that is a change to report.
+3. **Hit testing.** Slot rectangles must update before the next mouse event after layout changes. T33 tests clicks during a resize.
+4. **Secure context of the custom scheme.** See CC-6.
+5. **Memory.** One web view per open cluster, as one iframe per cluster today. T33 measures it with the fixture extension and three clusters.
