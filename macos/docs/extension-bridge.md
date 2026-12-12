@@ -139,26 +139,28 @@ Components that extension pages render themselves (`KubeObjectListLayout`, `Tabl
 
 ## Contract changes for approval
 
-Each item names the contract section, what the contract says today, what the WKWebView host does, and what changes for an extension. "Forced" means no design of a WKWebView host can avoid it. "Avoidable" means T32 or T33 can avoid it at a cost; the cost and the recommendation are given.
+**Scope.** Every change below applies to the macOS host only. The Electron app keeps shipping until the native app reaches parity, and every rule of `docs/extensions/api.md` stays true for it. So no "Document change" edits a rule for the Electron app. Each one adds a "macOS host" note under the contract section, and the Electron text stays until the Electron renderer is removed.
+
+Each item names the contract section, what the contract says today, what the macOS host does, and what changes for an extension in the macOS host. "Forced" means no design of a WKWebView host can avoid it. "Avoidable" means the host can avoid it at a cost; the cost and the recommendation are given.
 
 ### CC-1. Node, Electron and `require` are gone from the renderer (C4) — forced
 
 - **Today.** C4 gives renderer code no guarantee of Node or Electron, but they are reachable. `globalThis.require` works and logs a deprecation warning once per extension and module id.
-- **WKWebView host.** WebKit has no Node and no Electron. `require`, `process`, `Buffer`, `global`, `__dirname`, `module`, `setImmediate` and every `node:` builtin do not exist. A call to `require` throws `ReferenceError`.
+- **macOS host.** WebKit has no Node and no Electron. `require`, `process`, `Buffer`, `global`, `__dirname`, `module`, `setImmediate` and every `node:` builtin do not exist. A call to `require` throws `ReferenceError`.
 - **Effect.** An extension that still uses Node or Electron in its renderer entry fails to load, or fails when the code runs. The migration guide already gives a replacement for each use.
-- **Document change.** In C4, replace the paragraph about the `require` warning with "Renderer code has no Node and no Electron. `require` is not defined." Remove the deprecation warning from the migration guide.
+- **Document change.** Add a macOS host note to C4: "Renderer code has no Node and no Electron. `require` is not defined." In the migration guide, state that the `require` deprecation warning applies to the Electron app only.
 
 ### CC-2. The renderer `fetch` is WebKit's (C12) — forced
 
 - **Today.** C12: "In the renderer the global `fetch` is Chromium's, with the window session's settings". The session uses the system proxy, with a bypass for local addresses.
-- **WKWebView host.** The global `fetch` is WebKit's. It uses the macOS network settings: the system proxy and the system trust store. The host sets the proxy of the web view data store to match today's session (system proxy, local addresses direct). CORS applies as in Safari, with the frame context's origin (CC-6).
+- **macOS host.** The global `fetch` is WebKit's. It uses the macOS network settings: the system proxy and the system trust store. The host sets the proxy of the web view data store to match today's session (system proxy, local addresses direct). CORS applies as in Safari, with the frame context's origin (CC-6).
 - **Effect.** A request that works in Chromium works in WebKit in nearly all cases. Differences are in edge cases of CORS, cookies and HTTP/3. A server that answered only Chromium's user agent can answer differently.
-- **Document change.** In C12, "Chromium's" becomes "WebKit's, with the system's proxy and trust settings".
+- **Document change.** Add a macOS host note to C12: the renderer `fetch` is WebKit's, with the system's proxy and trust settings. The Chromium text stays for the Electron app.
 
 ### CC-3. `Renderer.Ipc` and `Main.Ipc` arguments go through an encoding, with a size limit (C4, migration guide) — avoidable, recommended to avoid
 
 - **Today.** The migration guide says a main handler "can return anything that survives structured cloning". Electron IPC applies structured cloning and has no small size limit.
-- **WKWebView host.** Values go through the WebKit message handler, the Swift app and the control channel. A frame of the control channel has at most 16 MiB.
+- **macOS host.** Values go through the WebKit message handler, the Swift app and the control channel. A frame of the control channel has at most 16 MiB.
 - **Recommendation.** T32 implements the tagged structured-clone encoding of "Message paths", and splits a large value across frames. Then the only change is: `ArrayBuffer` transfer lists and `MessagePort` objects are not supported. Electron IPC supports `MessagePort` only through `postMessage`, which `Renderer.Ipc` does not expose, so in practice nothing changes.
 - **If not avoided.** Values become JSON: `Date` becomes a string, `Map`, `Set` and typed arrays become plain objects or arrays, `undefined` in an array becomes `null`, and a value above about 16 MiB fails.
 
@@ -181,15 +183,15 @@ Each item names the contract section, what the contract says today, what the WKW
 ### CC-6. The origin of renderer code and its web storage change (C4, Delivery) — forced
 
 - **Today.** Extension renderer code runs in the document of the root frame or of `<clusterId>.renderer.freelens.app`. `localStorage`, `sessionStorage`, IndexedDB and cookies belong to that origin, in Electron's profile.
-- **WKWebView host.** The documents of the frame contexts come from a custom scheme served by a `WKURLSchemeHandler`. The host keeps one origin for the root context and one per cluster, so the separation between clusters stays. Web storage is in a `WKWebsiteDataStore` per frame context. Data in Electron's profile is not copied.
+- **macOS host.** The documents of the frame contexts come from a custom scheme served by a `WKURLSchemeHandler`. The host keeps one origin for the root context and one per cluster, so the separation between clusters stays. Web storage is in a `WKWebsiteDataStore` per frame context. Data in Electron's profile is not copied.
 - **Effect.** Web storage that an extension wrote in its renderer is empty the first time the native app runs. `location.origin` has another value. Data in `Common.Store.ExtensionStore`, `Credentials` and `getExtensionFileFolder()` stays, because main keeps it.
-- **Document change.** In "Delivery", name the new document origins. Add to the migration guide: keep state in `ExtensionStore`, not in web storage.
+- **Document change.** Add a macOS host note to "Delivery" that names the document origins of the macOS host. Add to the migration guide, for both hosts: keep state in `ExtensionStore`, not in web storage.
 - **To verify in T32.** WebKit must treat the custom scheme as a secure context. Otherwise `crypto.randomUUID`, `crypto.subtle` and `navigator.clipboard` are missing, which breaks C4 ("what a browser page has … Web Crypto"). If the scheme is not secure, the host uses a scheme that WebKit treats as secure, and this item does not grow.
 
 ### CC-7. Menu items in a native `NSMenu` show text and icon only (C6) — avoidable, decision needed
 
 - **Today.** A `kubeObjectMenuItems` `MenuItem` is a React component that renders inside the host's React menu, so it can render any markup (a badge, a sub-menu, a confirm step).
-- **WKWebView host.** A native `NSMenu` cannot hold web content. The design renders the `MenuItem` in the frame context, reads its text, its `Icon` and its `onClick`, and shows a native item that calls the handler.
+- **macOS host.** A native `NSMenu` cannot hold web content. The design renders the `MenuItem` in the frame context, reads its text, its `Icon` and its `onClick`, and shows a native item that calls the handler.
 - **Effect.** A `MenuItem` that renders anything other than the usual `MenuItem` with an `Icon` and a text shows only its text. A nested menu or a control inside the item does not work in the context menu. In the details toolbar (`toolbar: true`) the item renders in a slot with full markup.
 - **Alternative, no change.** Show the object menu as a popover drawn in the overlay, not as an `NSMenu`. This keeps full markup, but the object menu is then not a native menu for any object kind, built-in kinds included.
 - **Decision for the user.** Approve the native menu with text and icon only, or keep the web popover menu.
@@ -197,17 +199,17 @@ Each item names the contract section, what the contract says today, what the WKW
 ### CC-8. Main's Electron UI APIs have no host window (C4) — forced
 
 - **Today.** C4: "Main keeps both [Node and Electron]". Main code can use the host's `BrowserWindow`, `webContents`, `Menu`, `Tray`, `dialog` with the main window as parent, and `app.dock`.
-- **WKWebView host.** The sidecar has no window, no menu, no tray and no Dock icon. Node and the non-UI Electron APIs (`safeStorage`, `powerMonitor`, `shell`, `app.getPath`, `net`, `session` for main's own requests) keep working.
+- **macOS host.** The sidecar has no window, no menu, no tray and no Dock icon. Node and the non-UI Electron APIs (`safeStorage`, `powerMonitor`, `shell`, `app.getPath`, `net`, `session` for main's own requests) keep working.
 - **Effect.** `BrowserWindow.getAllWindows()` and `webContents.getAllWebContents()` return no host window. A window an extension creates opens as a separate window without a Dock icon. A `dialog` has no parent window. `Menu.setApplicationMenu` and a new `Tray` have no effect on the native app. None of these is in the contract surface of C5.
-- **Document change.** In C4, change "Main keeps both" to "Main keeps Node and the Electron APIs that need no window".
+- **Document change.** Add a macOS host note to C4: main keeps Node and the Electron APIs that need no window.
 
 ### CC-9. Document-wide events and the window around extension content (C4, C10) — forced
 
 - **Today.** The whole window is one document. A `keydown` or `pointerdown` listener on `document` or `window` sees every key and click in the window. CSS `position: fixed` and the viewport cover the window, and host layout classes (`.MainLayout` and the others) are in the same document.
-- **WKWebView host.** The document of a frame context sees only the events of its slots. A key goes to it only while focus is in extension content. A click on native UI does not reach it. The viewport is the area of the overlay. The host's own layout is native, so its layout classes are not in the document. The shared component classes of C10 stay.
+- **macOS host.** The document of a frame context sees only the events of its slots. A key goes to it only while focus is in extension content. A click on native UI does not reach it. The viewport is the area of the overlay. The host's own layout is native, so its layout classes are not in the document. The shared component classes of C10 stay.
 - **Mitigation.** Native code sends a synthetic `pointerdown` to the document of the frame context when the user clicks native UI. A "click outside closes" pattern then keeps working.
 - **Effect.** An extension shortcut bound on `document` works only while extension content has focus. Styles that target the host layout, which C10 does not include, do nothing.
-- **Document change.** In C10, state that only the shared component classes and the theme custom properties exist in the document of renderer code.
+- **Document change.** Add a macOS host note to C10: only the shared component classes and the theme custom properties exist in the document of renderer code.
 
 ### No change needed
 
