@@ -221,5 +221,10 @@ public actor SharedWatchReconnect: WatchReconnect {
     }
   }
 
-  private func probeTimerFired() { runProbe() }
+  // A wake() between the end of the sleep and this call has started a probe already; a second
+  // one would answer for the same generation and run past `probing`. Not private, for the test.
+  func probeTimerFired() {
+    guard !probing else { return }
+    runProbe()
+  }
 }
