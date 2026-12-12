@@ -14,3 +14,9 @@ Build and test:
 xcodebuild -project macos/Freelens.xcodeproj -scheme Freelens build test
 swift test --package-path macos/Packages/FreelensKit
 ```
+
+`DesignSystem` renders its components in light, dark, increased-contrast and reduced-transparency appearances in `SnapshotTests`. Set `FREELENS_SNAPSHOT_DIR` to a directory outside the repository to get the images as PNG files:
+
+```sh
+FREELENS_SNAPSHOT_DIR="$TMPDIR/freelens-snapshots" swift test --package-path macos/Packages/FreelensKit --filter SnapshotTests
+```

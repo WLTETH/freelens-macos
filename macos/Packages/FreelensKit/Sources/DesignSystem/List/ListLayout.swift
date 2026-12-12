@@ -137,13 +137,14 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
 
   public var body: some View {
     let shown = shownItems
+    let selected = shown.filter { selection.contains($0.id) }
     table(shown)
       .overlay { emptyState(isEmpty: shown.isEmpty) }
       .navigationTitle(title)
       .navigationSubtitle(ListSummary.text(total: items.count, shown: shown.count, isFiltered: isFiltered))
       .modifier(SearchModifier(isOn: !searchFilters.isEmpty, search: $search))
-      .toolbar { toolbarContent }
-      .onDeleteCommand(perform: canRemove ? { requestRemove() } : nil)
+      .toolbar { toolbarContent(selected: selected) }
+      .onDeleteCommand(perform: actions.remove != nil && !selected.isEmpty ? { requestRemove(selected) } : nil)
       .onAppear {
         if isConfigurable {
           hiddenColumns.applyDefaults(tableId: tableId, hidden: defaultHiddenColumns)
@@ -191,7 +192,7 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
       ObjectMenuButtons(items: rowMenu(item))
     } else if ids.count > 1, actions.remove != nil {
       Button(role: .destructive) {
-        requestRemove(ids: ids)
+        requestRemove(shownItems.filter { ids.contains($0.id) })
       } label: {
         Label("Remove \(ids.count) Items", systemImage: "trash")
       }
@@ -219,7 +220,7 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
     }
   }
 
-  @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
+  @ToolbarContentBuilder private func toolbarContent(selected: [Item]) -> some ToolbarContent {
     if isConfigurable {
       ToolbarItem {
         Menu {
@@ -241,12 +242,12 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
     if actions.remove != nil {
       ToolbarItem {
         Button {
-          requestRemove()
+          requestRemove(selected)
         } label: {
           Label("Remove", systemImage: "minus")
         }
-        .help(selectedItems.isEmpty ? "Remove" : "Remove selected items (\(selectedItems.count))")
-        .disabled(selectedItems.isEmpty)
+        .help(selected.isEmpty ? "Remove" : "Remove selected items (\(selected.count))")
+        .disabled(selected.isEmpty)
       }
     }
     if let add = actions.add {
@@ -259,19 +260,10 @@ public struct ListLayout<Item: Identifiable>: View where Item.ID: Hashable {
     }
   }
 
-  private var selectedItems: [Item] {
-    shownItems.filter { selection.contains($0.id) }
-  }
-
-  private var canRemove: Bool {
-    actions.remove != nil && !selectedItems.isEmpty
-  }
-
-  private func requestRemove(ids: Set<Item.ID>? = nil) {
+  private func requestRemove(_ chosen: [Item]) {
     guard let remove = actions.remove else {
       return
     }
-    let chosen = ids.map { ids in shownItems.filter { ids.contains($0.id) } } ?? selectedItems
     guard !chosen.isEmpty else {
       return
     }
