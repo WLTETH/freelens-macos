@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import { EventEmitter } from "node:events";
 import { loggerInjectionToken } from "@freelensapp/logger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import electronAppInjectable from "../electron-app/electron-app.injectable";
@@ -18,17 +19,20 @@ import type { Mock } from "vitest";
 
 describe("the lifetime of the headless sidecar", () => {
   let di: DiContainer;
-  let app: { quit: Mock; exit: Mock };
+  let app: EventEmitter & { quit: Mock; exit: Mock };
   let stopShellSessions: Mock;
-  let signalHandlers: Map<string, () => void>;
   let parentProcessId: number;
 
   beforeEach(() => {
     vi.useFakeTimers();
     di = getDiForUnitTesting();
-    app = { quit: vi.fn(), exit: vi.fn() };
+    // Like Electron, quit emits before-quit. Electron quits the same way for
+    // SIGTERM, SIGINT and SIGHUP.
+    app = Object.assign(new EventEmitter(), {
+      quit: vi.fn(() => app.emit("before-quit")),
+      exit: vi.fn(),
+    });
     stopShellSessions = vi.fn();
-    signalHandlers = new Map();
     parentProcessId = 4242;
 
     di.override(electronAppInjectable, () => app as never);
@@ -38,11 +42,6 @@ describe("the lifetime of the headless sidecar", () => {
       () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) as never,
     );
 
-    vi.spyOn(process, "on").mockImplementation(((event: string, handler: () => void) => {
-      signalHandlers.set(event, handler);
-
-      return process;
-    }) as never);
     vi.spyOn(process, "ppid", "get").mockImplementation(() => parentProcessId);
   });
 
@@ -55,11 +54,13 @@ describe("the lifetime of the headless sidecar", () => {
     di.override(isHeadlessSidecarInjectable, () => false);
     di.inject(sidecarLifetimeInjectable).run();
 
+    app.emit("before-quit");
     parentProcessId = 1;
-    vi.advanceTimersByTime(parentCheckInterval * 2);
+    vi.advanceTimersByTime(forcedExitDelay * 2);
 
-    expect(signalHandlers.size).toBe(0);
+    expect(stopShellSessions).not.toHaveBeenCalled();
     expect(app.quit).not.toHaveBeenCalled();
+    expect(app.exit).not.toHaveBeenCalled();
   });
 
   describe("in the headless sidecar", () => {
@@ -67,44 +68,26 @@ describe("the lifetime of the headless sidecar", () => {
       di.override(isHeadlessSidecarInjectable, () => true);
     });
 
-    it.each(["SIGTERM", "SIGINT", "SIGHUP"])("stops the shells, then quits, on %s", (signal) => {
+    it("adds no signal listener, which Electron's own signal handlers would replace", () => {
+      const on = vi.spyOn(process, "on");
+
       di.inject(sidecarLifetimeInjectable).run();
 
-      signalHandlers.get(signal)?.();
-
-      expect(stopShellSessions).toHaveBeenCalledTimes(1);
-      expect(app.quit).toHaveBeenCalledTimes(1);
-      expect(stopShellSessions.mock.invocationCallOrder[0]).toBeLessThan(app.quit.mock.invocationCallOrder[0]);
+      expect(on).not.toHaveBeenCalled();
     });
 
-    it("keeps running while the parent process stays", () => {
+    it("stops the shells when the application quits, as for a signal, without quitting again", () => {
       di.inject(sidecarLifetimeInjectable).run();
 
-      vi.advanceTimersByTime(parentCheckInterval * 10);
+      app.emit("before-quit");
 
+      expect(stopShellSessions).toHaveBeenCalledTimes(1);
       expect(app.quit).not.toHaveBeenCalled();
-    });
-
-    it("stops when the native app is gone and the sidecar gets another parent", () => {
-      di.inject(sidecarLifetimeInjectable).run();
-
-      parentProcessId = 1;
-      vi.advanceTimersByTime(parentCheckInterval);
-
-      expect(stopShellSessions).toHaveBeenCalledTimes(1);
-      expect(app.quit).toHaveBeenCalledTimes(1);
-    });
-
-    it("stops at once when the native app was gone before the check started", () => {
-      parentProcessId = 1;
-      di.inject(sidecarLifetimeInjectable).run();
-
-      expect(app.quit).toHaveBeenCalledTimes(1);
     });
 
     it("exits anyway when the quit hangs", () => {
       di.inject(sidecarLifetimeInjectable).run();
-      signalHandlers.get("SIGTERM")?.();
+      app.emit("before-quit");
 
       vi.advanceTimersByTime(forcedExitDelay - 1);
       expect(app.exit).not.toHaveBeenCalled();
@@ -117,16 +100,53 @@ describe("the lifetime of the headless sidecar", () => {
       expect(forcedExitDelay).toBeLessThan(5000);
     });
 
-    it("stops once, for a second signal and for the parent check too", () => {
+    it("keeps running while the parent process stays", () => {
       di.inject(sidecarLifetimeInjectable).run();
 
-      signalHandlers.get("SIGTERM")?.();
-      signalHandlers.get("SIGINT")?.();
+      vi.advanceTimersByTime(parentCheckInterval * 10);
+
+      expect(app.quit).not.toHaveBeenCalled();
+    });
+
+    it("stops the shells, then quits, when the native app is gone and the sidecar gets another parent", () => {
+      di.inject(sidecarLifetimeInjectable).run();
+
+      parentProcessId = 1;
+      vi.advanceTimersByTime(parentCheckInterval);
+
+      expect(stopShellSessions).toHaveBeenCalledTimes(1);
+      expect(app.quit).toHaveBeenCalledTimes(1);
+      expect(stopShellSessions.mock.invocationCallOrder[0]).toBeLessThan(app.quit.mock.invocationCallOrder[0]);
+    });
+
+    it("stops at once when the native app was gone before the check started", () => {
+      parentProcessId = 1;
+      di.inject(sidecarLifetimeInjectable).run();
+
+      expect(stopShellSessions).toHaveBeenCalledTimes(1);
+      expect(app.quit).toHaveBeenCalledTimes(1);
+    });
+
+    it("sets the forced exit even when the quit does not emit before-quit", () => {
+      app.quit.mockImplementation(() => false);
+      di.inject(sidecarLifetimeInjectable).run();
+
+      parentProcessId = 1;
+      vi.advanceTimersByTime(parentCheckInterval + forcedExitDelay);
+
+      expect(app.exit).toHaveBeenCalledWith(0);
+    });
+
+    it("does not quit again for the parent check while a quit is in progress", () => {
+      di.inject(sidecarLifetimeInjectable).run();
+
+      app.emit("before-quit");
+      app.emit("before-quit");
       parentProcessId = 1;
       vi.advanceTimersByTime(parentCheckInterval * 2);
 
       expect(stopShellSessions).toHaveBeenCalledTimes(1);
-      expect(app.quit).toHaveBeenCalledTimes(1);
+      expect(app.quit).not.toHaveBeenCalled();
     });
   });
 });

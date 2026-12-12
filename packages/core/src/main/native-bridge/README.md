@@ -64,16 +64,19 @@ To add a channel of the native bridge, register an injectable of
 
 The sidecar ends with the native app:
 
-- on SIGTERM, SIGINT or SIGHUP;
+- on SIGTERM, SIGINT or SIGHUP. Electron handles these signals itself and
+  quits, and its handlers replace any `process.on` listener for them, so the
+  sidecar acts on the `before-quit` event of the quit, which every quit has;
 - when its parent process changes, which means that the native app is gone,
-  even when it was killed outright. It checks every second.
+  even when it was killed outright. It checks every second, and then quits
+  itself, unless a quit is already in progress.
 
-Then it sends SIGHUP to the shells of the terminal, quits as the Electron app
-does, closing the control channel with 4500, and exits anyway after 4 seconds,
-before the native app sends SIGKILL. node-pty starts each shell in a session of
-its own, so the shells are not in the process group that the native app
-signals; the sidecar stops them itself, before it quits and before it exits on
-an uncaught exception.
+When it stops, it sends SIGHUP to the shells of the terminal, and exits anyway
+4 seconds later if the quit has not finished by then, before the native app
+sends SIGKILL. The quit closes the control channel with 4500. node-pty starts
+each shell in a session of its own, so the shells are not in the process group
+that the native app signals; the sidecar stops them itself, when it quits and
+before it exits on an uncaught exception.
 
 An uncaught exception writes one line to standard error synchronously and
 exits with code 1.

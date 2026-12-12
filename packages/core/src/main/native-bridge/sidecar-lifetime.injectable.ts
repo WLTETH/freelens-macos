@@ -19,18 +19,18 @@ export const parentCheckInterval = 1000;
  */
 export const forcedExitDelay = 4000;
 
-const stopSignals = ["SIGTERM", "SIGINT", "SIGHUP"] as const;
-
 /**
  * Ends the headless sidecar with the native app:
  *
- * - on SIGTERM, SIGINT or SIGHUP, which the native app sends to stop it;
+ * - on every quit. Electron handles SIGTERM, SIGINT and SIGHUP itself and
+ *   quits for them, and its handlers replace any `process.on` listener for
+ *   these signals, so the quit is the hook that sees the signals of the native
+ *   app too;
  * - when the native app is gone, killed outright, so that the sidecar is
- *   orphaned and its parent process changes.
+ *   orphaned and its parent process changes. Then the sidecar quits itself.
  *
- * In both cases it stops the shells of the terminal first, which left the
- * process group of the sidecar, then quits as the Electron app does, and
- * exits after `forcedExitDelay` if the quit hangs.
+ * In both cases it stops the shells of the terminal, which left the process
+ * group of the sidecar, and exits after `forcedExitDelay` if the quit hangs.
  */
 const sidecarLifetimeInjectable = getInjectable({
   id: "sidecar-lifetime",
@@ -55,23 +55,30 @@ const sidecarLifetimeInjectable = getInjectable({
         logger.info(`[SIDECAR]: stopping, ${reason}`);
         stopShellSessions();
         setTimeout(() => app.exit(0), forcedExitDelay).unref();
-        app.quit();
       };
 
-      for (const signal of stopSignals) {
-        process.on(signal, () => stop(`received ${signal}`));
-      }
+      app.on("before-quit", () => stop("the application quits"));
+
+      const quitWithoutParent = () => {
+        // A quit in progress already stopped the shells and set the exit.
+        if (stopping) {
+          return;
+        }
+
+        stop("the native app is gone");
+        app.quit();
+      };
 
       const parent = process.ppid;
 
       // A parent of 1 means that the native app died before this check ran.
       if (parent === 1) {
-        stop("the native app is gone");
+        quitWithoutParent();
       } else {
         const timer = setInterval(() => {
           if (process.ppid !== parent) {
             clearInterval(timer);
-            stop("the native app is gone");
+            quitWithoutParent();
           }
         }, parentCheckInterval);
 
