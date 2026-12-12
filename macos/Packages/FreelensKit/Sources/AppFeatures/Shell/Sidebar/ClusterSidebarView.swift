@@ -217,7 +217,7 @@ struct SidebarClusterHeader: View {
         HStack(spacing: 10) {
           EntityAvatar(
             title: entity.name, shortName: entity.displayShortName,
-            colorSeed: "\(entity.name)-\(entity.source ?? "")", imageSrc: entity.iconSrc,
+            colorSeed: "\(entity.name)-\(entity.source ?? "undefined")", imageSrc: entity.iconSrc,
             material: entity.iconMaterial, background: entity.iconBackground)
           Text(entity.name)
             .font(.headline)

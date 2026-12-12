@@ -84,11 +84,20 @@ struct HotbarIconButton: View {
   let index: Int
   let count: Int
 
+  /// The seed of the colour, as the Electron hotbar builds it: the name and the source of the
+  /// entity, with "local" for the source of an entity the catalog does not have, and the name
+  /// alone when there is no source.
+  static func colorSeed(entity: CatalogEntitySummary?, item: HotbarItem) -> String {
+    let name = entity?.name ?? item.entity.name
+    let source = entity.map { $0.source } ?? (item.entity.source ?? "local")
+    guard let source, !source.isEmpty else { return name }
+    return "\(name)-\(source)"
+  }
+
   var body: some View {
     let entity = model.entities[item.entity.uid]
     let isActive = entity != nil && model.activeEntityId == item.entity.uid
     let title = entity?.name ?? item.entity.name
-    let source = entity?.source ?? item.entity.source
     let tooltip = entity?.hotbarTooltip ?? "\(item.entity.name) (\(item.entity.source ?? "local"))"
 
     Button {
@@ -100,7 +109,7 @@ struct HotbarIconButton: View {
         title: title,
         shortName: entity?.displayShortName ?? item.entity.shortName
           ?? EntityAvatarStyle.defaultShortName(for: item.entity.name),
-        colorSeed: source.map { "\(title)-\($0)" } ?? title,
+        colorSeed: Self.colorSeed(entity: entity, item: item),
         imageSrc: entity?.iconSrc, material: entity?.iconMaterial, background: entity?.iconBackground
       )
       .overlay {

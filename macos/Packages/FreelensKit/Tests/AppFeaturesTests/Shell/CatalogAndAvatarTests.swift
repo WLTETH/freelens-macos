@@ -141,3 +141,17 @@ import Testing
     #expect(sides.right.map(\.id) == ["r2", "r1"])
   }
 }
+
+@MainActor
+@Suite struct ColorSeedTests {
+  @Test func aMissingEntityIsLocal() {
+    let item = HotbarItem(entity: .init(uid: "gone", name: "old"))
+    #expect(HotbarIconButton.colorSeed(entity: nil, item: item) == "old-local")
+  }
+
+  @Test func aKnownEntityUsesItsSource() throws {
+    let item = HotbarItem(entity: .init(uid: "c1", name: "stale"))
+    let entity = try #require(CatalogEntitySummary(json: CatalogEntitySummaryTests.cluster))
+    #expect(HotbarIconButton.colorSeed(entity: entity, item: item) == "kind-kind-local")
+  }
+}
