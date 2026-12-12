@@ -192,6 +192,23 @@ class ControlConnection {
       return;
     }
 
+    // The app refuses a larger message and drops the connection with it.
+    if (Buffer.byteLength(text, "utf8") > maxFrameBytes) {
+      this.options.logger.error(`[NATIVE-BRIDGE]: dropped a "${frame.type}" frame larger than ${maxFrameBytes} bytes`);
+
+      if (frame.type === "response") {
+        this.send({
+          v: 1,
+          type: "response",
+          id: frame.id,
+          ok: false,
+          error: protocolError("handler-failed", "The payload is larger than 16 MiB"),
+        });
+      }
+
+      return;
+    }
+
     this.socket.send(text);
   }
 

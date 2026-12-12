@@ -15,7 +15,7 @@ import {
   isLoopbackAddress,
   startControlServer,
 } from "./control-server";
-import { decodeFrame, type Frame } from "./protocol";
+import { decodeFrame, type Frame, maxFrameBytes } from "./protocol";
 
 const fixtureDirectory = join(__dirname, "../../../../../macos/contract/fixtures");
 const fixture = (name: string) => readFileSync(join(fixtureDirectory, name), "utf8");
@@ -359,6 +359,39 @@ describe("the control channel server", () => {
       expect(await client.next()).toEqual(
         expect.objectContaining({ id: "r", ok: false, error: expect.objectContaining({ code: "handler-failed" }) }),
       );
+    });
+
+    it("answers a result larger than 16 MiB with handler-failed instead of the frame", async () => {
+      const client = await readyClient();
+
+      vi.mocked(handlers.request).mockResolvedValue("x".repeat(maxFrameBytes));
+      client.send({ v: 1, type: "request", id: "big", channel: "c", payload: 1 });
+
+      expect(await client.next()).toEqual({
+        v: 1,
+        type: "response",
+        id: "big",
+        ok: false,
+        error: { code: "handler-failed", message: "The payload is larger than 16 MiB" },
+      });
+    });
+
+    it("drops an event larger than 16 MiB and keeps the connection", async () => {
+      const client = await readyClient();
+      let emit: (payload: unknown) => void = () => {};
+
+      vi.mocked(handlers.subscribe).mockImplementation((_channel, emitter) => {
+        emit = emitter;
+
+        return () => {};
+      });
+      client.send({ v: 1, type: "subscribe", id: "s", channel: "c" });
+      expect(await client.next()).toEqual({ v: 1, type: "subscribed", id: "s" });
+
+      emit("x".repeat(maxFrameBytes));
+      emit("small");
+
+      expect(await client.next()).toEqual({ v: 1, type: "event", id: "s", channel: "c", payload: "small" });
     });
 
     it("answers a request with the id of an open request with duplicate-id", async () => {
