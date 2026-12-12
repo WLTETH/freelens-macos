@@ -69,6 +69,13 @@ import Testing
   }
 }
 
+@MainActor @Suite struct DetailLabelsRowTests {
+  @Test func leavesOutARowWithoutLabels() {
+    #expect(!DetailLabelsRow("Labels", labels: []).isShown)
+    #expect(DetailLabelsRow("Labels", labels: ["app=nginx"]).isShown)
+  }
+}
+
 @Suite struct DetailPanelTests {
   @Test func copiesTheNameAfterTheKind() {
     #expect(DetailPanel<EmptyView>.textToCopy(from: "Pod: nginx") == "nginx")

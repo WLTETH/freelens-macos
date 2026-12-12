@@ -45,7 +45,8 @@ extension DetailRow where Value == Text {
   }
 }
 
-/// A row whose value is a set of badges, such as labels or annotations.
+/// A row whose value is a set of badges, such as labels or annotations. It shows nothing when there
+/// are no labels.
 public struct DetailLabelsRow: View {
   let name: String
   let labels: [String]
@@ -55,11 +56,12 @@ public struct DetailLabelsRow: View {
     self.labels = labels
   }
 
+  /// A row with no labels is left out, as in the Electron app.
+  public var isShown: Bool { !labels.isEmpty }
+
   public var body: some View {
-    DetailRow(name) {
-      if labels.isEmpty {
-        Text("—")
-      } else {
+    if isShown {
+      DetailRow(name) {
         FlowLayout(spacing: 4) {
           ForEach(Array(labels.enumerated()), id: \.offset) { _, label in
             Badge(label)
