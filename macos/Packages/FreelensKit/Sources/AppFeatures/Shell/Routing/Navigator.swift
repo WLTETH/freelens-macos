@@ -34,9 +34,14 @@ public final class Navigator {
     navigate(to: ShellRoute(path: path) ?? .home)
   }
 
-  /// Opens another page of a cluster without leaving its frame.
+  /// Opens another page of a cluster without leaving its frame. A path under `/extension/` opens
+  /// the page of an extension in that cluster.
   public func navigate(toClusterPage page: String, in clusterId: String) {
-    navigate(to: .cluster(id: clusterId, page: page))
+    if let extensionPage = ExtensionPageRoute(path: page) {
+      navigate(to: .extensionPage(extensionPage, clusterId: clusterId))
+    } else {
+      navigate(to: .cluster(id: clusterId, page: page))
+    }
   }
 
   public func goBack() {

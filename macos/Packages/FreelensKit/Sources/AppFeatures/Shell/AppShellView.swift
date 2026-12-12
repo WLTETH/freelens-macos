@@ -224,6 +224,7 @@ public struct AppShellView: View {
     case .extensions: "puzzlepiece.extension"
     case .preferences: "gearshape"
     case .terminal: "terminal"
+    case .extensionPage: "puzzlepiece.extension"
     }
   }
 }

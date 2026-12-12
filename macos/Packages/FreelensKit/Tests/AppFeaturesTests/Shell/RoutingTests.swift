@@ -23,12 +23,22 @@ import Testing
     ("/preferences/kubernetes", .preferences(tab: "kubernetes")),
     ("/terminal", .terminal),
     ("/preferences/app?highlight=proxy#x", .preferences(tab: "app")),
+    ("/extension/freelensapp--example", .extensionPage(.init(extensionId: "freelensapp--example"))),
+    (
+      "/extension/freelensapp--example/details?name=a%20b&ns=default",
+      .extensionPage(
+        .init(
+          extensionId: "freelensapp--example", pageId: "details",
+          query: [.init(name: "name", value: "a b"), .init(name: "ns", value: "default")]))
+    ),
+    ("//extension//ext//page", .extensionPage(.init(extensionId: "ext", pageId: "page"))),
+    ("/extension/ext?url=a//b", .extensionPage(.init(extensionId: "ext", query: [.init(name: "url", value: "a//b")]))),
   ])
   func parsesThePathsOfTheElectronRoutes(path: String, route: ShellRoute) {
     #expect(ShellRoute(path: path) == route)
   }
 
-  @Test(arguments: ["/pods", "/cluster", "/cluster/a/b", "/entity/a", "/entity/a/other", "/catalog/a/b/c", "/nothing"])
+  @Test(arguments: ["/pods", "/extension", "/cluster", "/cluster/a/b", "/entity/a", "/entity/a/other", "/catalog/a/b/c", "/nothing"])
   func refusesAnUnknownPath(path: String) {
     #expect(ShellRoute(path: path) == nil)
   }
@@ -37,6 +47,7 @@ import Testing
     ShellRoute.welcome, .catalog(), .catalog(group: "g"), .catalog(group: "g", kind: "K"), .addCluster,
     .cluster(id: "id with space/and slash"), .entitySettings(entityId: "e"), .extensions(), .extensions(tab: "t"),
     .preferences(), .preferences(tab: "proxy"), .terminal,
+    .extensionPage(.init(extensionId: "e x", pageId: "a/b", query: [.init(name: "q", value: "1&2")])),
   ])
   func pathRoundTrips(route: ShellRoute) {
     #expect(ShellRoute(path: route.path) == route)
@@ -51,16 +62,38 @@ import Testing
     #expect(ShellRoute.cluster(id: "c1", page: "/pods").clusterId == "c1")
   }
 
+  @Test func sanitizesTheNameOfAnExtension() {
+    #expect(ExtensionPageRoute(extensionName: "@freelensapp/example", pageId: "p").path == "/extension/freelensapp--example/p")
+  }
+
+  @Test func anExtensionPageOfAClusterStaysInTheClusterFrame() {
+    let route = ShellRoute.extensionPage(.init(extensionId: "ext", pageId: "p"), clusterId: "c1")
+    #expect(route.path == "/cluster/c1")
+    #expect(route.clusterId == "c1")
+    #expect(route.clusterPage == "/extension/ext/p")
+  }
+
   @Test func matchesALinkThatStartsItsPath() {
     #expect(ShellRoute.catalog(group: "g", kind: "K").matches(path: "/catalog"))
     #expect(ShellRoute.welcome.matches(path: "/welcome"))
     #expect(!ShellRoute.welcome.matches(path: "/catalog"))
     #expect(!ShellRoute.catalog().matches(path: "/catalog/g"))
+    let page = ShellRoute.extensionPage(.init(extensionId: "ext", pageId: "p", query: [.init(name: "a", value: "1")]))
+    #expect(page.matches(path: "/extension/ext/p"))
   }
 }
 
 @MainActor
 @Suite struct NavigatorTests {
+  @Test func opensAnExtensionPageInsideTheCluster() {
+    let navigator = Navigator()
+    navigator.navigate(toClusterPage: "/extension/ext/p?x=1", in: "c1")
+    #expect(
+      navigator.current == .extensionPage(.init(extensionId: "ext", pageId: "p", query: [.init(name: "x", value: "1")]), clusterId: "c1"))
+    navigator.navigate(toClusterPage: "/pods", in: "c1")
+    #expect(navigator.current == .cluster(id: "c1", page: "/pods"))
+  }
+
   @Test func startsAtTheWelcomePage() {
     let navigator = Navigator()
     #expect(navigator.current == .welcome)
