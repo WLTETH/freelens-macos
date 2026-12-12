@@ -21,6 +21,7 @@ import stopShellSessionsInjectable from "./stop-shell-sessions.injectable";
 import tapSentMessagesInjectable from "./tap-sent-messages.injectable";
 import trayMenuChannelInjectable from "./tray-menu-channel.injectable";
 import trayMenuClickChannelInjectable from "./tray-menu-click-channel.injectable";
+import writePipeHandshakeInjectable from "./write-pipe-handshake.injectable";
 
 import type { DiContainerForInjection } from "@ogre-tools/injectable";
 
@@ -97,6 +98,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
   }
   try {
     di.register(trayMenuClickChannelInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    di.register(writePipeHandshakeInjectable);
   } catch (e) {
     /* Ignore duplicate registration */
   }

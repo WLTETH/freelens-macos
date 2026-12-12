@@ -15,8 +15,9 @@ import randomBytesInjectable from "../utils/random-bytes.injectable";
 import controlChannelHandlersInjectable from "./control-channel-handlers.injectable";
 import { controlHost, startControlServer } from "./control-server";
 import nativeBridgeServerInjectable from "./native-bridge-server.injectable";
-import { certificateSha256, writePipeHandshake } from "./pipe-handshake";
+import { certificateSha256 } from "./pipe-handshake";
 import { protocolVersion } from "./protocol";
+import writePipeHandshakeInjectable from "./write-pipe-handshake.injectable";
 
 /**
  * Starts the control channel of the headless sidecar once the application is
@@ -46,7 +47,7 @@ const startNativeBridgeInjectable = getInjectable({
       logger.info(`[NATIVE-BRIDGE]: control channel listens on ${controlHost}:${server.port}`);
 
       try {
-        writePipeHandshake({
+        di.inject(writePipeHandshakeInjectable)({
           type: "sidecar-ready",
           protocolVersion,
           control: { host: controlHost, port: server.port, token },
