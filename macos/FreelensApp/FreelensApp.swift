@@ -6,6 +6,7 @@
 import AppFeatures
 import AppKit
 import DesignSystem
+import OSLog
 import SidecarClient
 import SwiftUI
 
@@ -61,12 +62,20 @@ final class AppShell {
 
 /// Where the app finds the sidecar.
 enum SidecarLocation {
-  /// The sidecar in the app bundle, or `nil` when the bundle has none.
+  private static let logger = Logger(subsystem: "app.freelens.macos", category: "sidecar")
+
+  /// The sidecar in the app bundle, or `nil` when the bundle has none. The app then runs without
+  /// clusters or extensions, and says so in the log.
   static func launchConfiguration() -> SidecarLaunchConfiguration? {
-    guard let directory = Bundle.main.resourceURL?.appending(path: "sidecar", directoryHint: .isDirectory),
+    let directory = Bundle.main.resourceURL?.appending(path: "sidecar", directoryHint: .isDirectory)
+    guard let directory,
       let executable = Bundle(url: directory.appending(path: "Freelens Sidecar.app"))?.executableURL,
       FileManager.default.isExecutableFile(atPath: executable.path(percentEncoded: false))
-    else { return nil }
+    else {
+      let place = directory?.path(percentEncoded: false) ?? "the app bundle"
+      logger.error("No sidecar in \(place, privacy: .public). The app runs without clusters and extensions.")
+      return nil
+    }
     return SidecarLaunchConfiguration(executableURL: executable)
   }
 }
