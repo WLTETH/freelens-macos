@@ -66,15 +66,24 @@ Some registrations hold data and callbacks, not React components. Native code sh
 
 ### Message paths
 
-| Path                                                                                              | Transport                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| frame context to native                                                                           | `WKScriptMessageHandlerWithReply`, one handler name per frame context                                                                                                      |
-| native to frame context                                                                           | `callAsyncJavaScript(_:arguments:in:contentWorld:)` into a private `WKContentWorld` of the host bundle                                                                     |
-| frame context to sidecar (`Renderer.Ipc`, request channels, `ExtensionStore` sync, `Credentials`) | the frame context sends to native, and native forwards on the control channel as `request`, `message` and `subscribe` frames                                               |
-| extension files (`freelens-extension://`)                                                         | a `WKURLSchemeHandler` for the same scheme and the same URLs as today; native reads the files through the sidecar or from the install directory, with the MIME rules of C4 |
-| Kubernetes API from the frame context (`K8sApi.forCluster`, `KubeJsonApi`, watches)               | a `WKURLSchemeHandler` that forwards to the freelens-proxy with the pinned certificate and the bearer token of the handshake. The proxy token never enters the web view    |
+| Path                                                                                              | Transport                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| frame context to native                                                                           | a `WKScriptMessageHandlerWithReply` registered in a private `WKContentWorld` only. A user script in that world, injected `forMainFrameOnly`, relays messages to and from the page world through a `MessageChannel`. See "Security".                   |
+| native to frame context                                                                           | `callAsyncJavaScript(_:arguments:in:contentWorld:)` into the private world, which posts to the page world through the same `MessageChannel`. The host bundle runs in the page world, because extensions read `globalThis.FreelensExtensionApi` there. |
+| frame context to sidecar (`Renderer.Ipc`, request channels, `ExtensionStore` sync, `Credentials`) | the frame context sends to native, and native forwards on the control channel as `request`, `message` and `subscribe` frames                                                                                                                          |
+| extension files (`freelens-extension://`)                                                         | a `WKURLSchemeHandler` for the same scheme and the same URLs as today; native reads the files through the sidecar or from the install directory, with the MIME rules of C4                                                                            |
+| Kubernetes API from the frame context (`K8sApi.forCluster`, `KubeJsonApi`, watches)               | a `WKURLSchemeHandler` that forwards to the freelens-proxy with the pinned certificate and the bearer token of the handshake. The proxy token never enters the web view                                                                               |
 
 The bridge carries values with a tagged encoding of the structured clone types (`undefined`, `NaN`, `Infinity`, `-0`, `BigInt`, `Date`, `RegExp`, `Map`, `Set`, `ArrayBuffer`, typed arrays, `Error`, and cyclic references). Plain JSON cannot carry these, and `Renderer.Ipc` promises structured cloning today. See CC-3.
+
+### Security
+
+In Electron, only the frame that loads the host has `ipcRenderer`. A WKWebView exposes `window.webkit.messageHandlers` to every frame, cross-origin iframes included, and a link or an assignment to `location` can navigate the main frame of the overlay. Extensions embed remote pages in iframes. Without the controls below, such a page could send requests to any host request channel, and to the Kubernetes scheme, which adds the bearer token. The host must apply all of these controls:
+
+1. **Private world only.** The reply handler is registered only in a private `WKContentWorld`, never in the page world. A user script in the private world, injected with `forMainFrameOnly: true`, gives the page world one end of a `MessageChannel` and relays on it. Subframes get no relay.
+2. **Check the sender.** The handler rejects a message unless `frameInfo.isMainFrame` is true and `frameInfo.securityOrigin` is the origin of that frame context.
+3. **Keep the main frame on the host origin.** The `WKNavigationDelegate` allows a main-frame navigation only to the origin of the frame context. It sends an `http` or `https` URL to the system browser and drops every other URL. Subframes navigate as the web allows.
+4. **Guard the Kubernetes scheme.** The scheme handler requires a per-context request header with a random value that only the host bundle knows. A cross-origin subframe cannot send a custom header without a preflight, and the handler refuses every `OPTIONS` request, so the preflight fails.
 
 ### The sidecar side
 
