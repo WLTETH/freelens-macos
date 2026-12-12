@@ -14,32 +14,64 @@ struct TestPod: KubeObject, Equatable {
     var namespace: String?
     var uid: String?
     var resourceVersion: String?
+    var selfLink: String?
+    var labels: [String: String]?
+    var ownerReferences: [KubeOwnerReference]?
   }
 
+  var kind: String?
+  var apiVersion: String?
   var metadata: Metadata
 
-  init(_ name: String, namespace: String? = "default", uid: String? = nil, version: String? = "1") {
-    metadata = Metadata(name: name, namespace: namespace, uid: uid ?? "uid-\(namespace ?? "")-\(name)", resourceVersion: version)
+  init(
+    _ name: String, namespace: String? = "default", uid: String? = nil, version: String? = "1",
+    labels: [String: String]? = nil, owners: [KubeOwnerReference]? = nil, selfLink: String? = nil
+  ) {
+    metadata = Metadata(
+      name: name, namespace: namespace, uid: uid ?? "uid-\(namespace ?? "")-\(name)", resourceVersion: version,
+      selfLink: selfLink, labels: labels, ownerReferences: owners)
   }
 
   var uid: String? { metadata.uid }
   var name: String { metadata.name }
   var namespace: String? { metadata.namespace }
   var resourceVersion: String? { metadata.resourceVersion }
+  var selfLink: String? { metadata.selfLink }
+  var labels: [String: String] { metadata.labels ?? [:] }
+  var ownerReferences: [KubeOwnerReference] { metadata.ownerReferences ?? [] }
 
+  func completing(kind: String?, apiVersion: String?, selfLink: String) -> TestPod {
+    var copy = self
+    if let kind { copy.kind = kind }
+    if let apiVersion { copy.apiVersion = apiVersion }
+    if copy.metadata.selfLink?.isEmpty ?? true { copy.metadata.selfLink = selfLink }
+    return copy
+  }
+
+  /// The JSON of an object as the API server sends it in a list: no kind, no self link.
   var json: String {
     let namespace = metadata.namespace.map { #","namespace":"\#($0)""# } ?? ""
-    return #"{"metadata":{"name":"\#(name)"\#(namespace),"uid":"\#(uid ?? "")","resourceVersion":"\#(resourceVersion ?? "")"}}"#
+    let labels = metadata.labels.map { #","labels":\#(encoded($0))"# } ?? ""
+    let owners = metadata.ownerReferences.map { #","ownerReferences":\#(encoded($0))"# } ?? ""
+    let link = metadata.selfLink.map { #","selfLink":"\#($0)""# } ?? ""
+    return
+      #"{"metadata":{"name":"\#(name)"\#(namespace),"uid":"\#(uid ?? "")","resourceVersion":"\#(resourceVersion ?? "")"\#(link)\#(labels)\#(owners)}}"#
   }
 }
 
-let pods = KubeResource(group: "", version: "v1", plural: "pods", isNamespaced: true)
-let nodes = KubeResource(group: "", version: "v1", plural: "nodes", isNamespaced: false)
+private func encoded<V: Encodable>(_ value: V) -> String {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys]
+  return String(decoding: (try? encoder.encode(value)) ?? Data(), as: UTF8.self)
+}
+
+let pods = KubeResource(group: "", version: "v1", plural: "pods", kind: "Pod", isNamespaced: true)
+let nodes = KubeResource(group: "", version: "v1", plural: "nodes", kind: "Node", isNamespaced: false)
 
 func listJSON(_ items: [TestPod], version: String, continue token: String? = nil) -> Data {
   let continuation = token.map { #","continue":"\#($0)""# } ?? ""
   let body = items.map(\.json).joined(separator: ",")
-  return Data(#"{"kind":"PodList","metadata":{"resourceVersion":"\#(version)"\#(continuation)},"items":[\#(body)]}"#.utf8)
+  return Data(#"{"kind":"PodList","apiVersion":"v1","metadata":{"resourceVersion":"\#(version)"\#(continuation)},"items":[\#(body)]}"#.utf8)
 }
 
 func statusJSON(code: Int, message: String = "") -> Data {

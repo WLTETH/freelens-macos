@@ -71,16 +71,31 @@ public struct KubeClient: Sendable {
       var `continue`: String?
     }
 
+    var apiVersion: String?
     var metadata: Metadata?
     var items: [T]
 
-    private enum CodingKeys: String, CodingKey { case metadata, items }
+    /// An item without `metadata` is skipped, as the TypeScript does, instead of failing the list.
+    private struct Item: Decodable {
+      var value: T?
+
+      private enum CodingKeys: String, CodingKey { case metadata }
+
+      init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.contains(.metadata), !(try container.decodeNil(forKey: .metadata)) else { return }
+        value = try T(from: decoder)
+      }
+    }
+
+    private enum CodingKeys: String, CodingKey { case apiVersion, metadata, items }
 
     init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
+      apiVersion = try container.decodeIfPresent(String.self, forKey: .apiVersion)
       metadata = try container.decodeIfPresent(Metadata.self, forKey: .metadata)
       // The API server answers an empty page with `items: null`.
-      items = try container.decodeIfPresent([T].self, forKey: .items) ?? []
+      items = (try container.decodeIfPresent([Item].self, forKey: .items) ?? []).compactMap(\.value)
     }
   }
 
@@ -96,36 +111,46 @@ public struct KubeClient: Sendable {
     let listPath = resource.collectionPath(namespace: namespace)
 
     if query.limit != nil || query.continue != nil {
-      let page: ListResponse<T> = try await decodePage(listPath, query)
+      let page: ListResponse<T> = try await decodePage(resource, listPath, query)
       return KubeList(items: page.items, resourceVersion: page.metadata?.resourceVersion)
     }
 
     do {
-      return try await listAllPages(type, listPath, query)
+      return try await listAllPages(type, resource, listPath, query)
     } catch is ExpiredContinue {
       do {
-        return try await listAllPages(type, listPath, query)
+        return try await listAllPages(type, resource, listPath, query)
       } catch let error as ExpiredContinue {
         throw KubeError.status(error.gone)
       }
     }
   }
 
-  private func decodePage<T: KubeObject>(_ listPath: String, _ query: KubeQuery) async throws -> ListResponse<T> {
+  private func decodePage<T: KubeObject>(_ resource: KubeResource, _ listPath: String, _ query: KubeQuery) async throws -> ListResponse<T> {
     let response = try await transport.send(KubeRequest(path: path(listPath, query)))
     do {
-      return try JSONDecoder().decode(ListResponse<T>.self, from: try checked(response))
+      var page = try JSONDecoder().decode(ListResponse<T>.self, from: try checked(response))
+      // As `parseResponse`: the kind of the resource and the version of the list on each
+      // item, which the API server leaves out, and a self link.
+      let apiVersion = page.apiVersion ?? resource.apiVersionWithGroup
+      page.items = page.items.map {
+        $0.completing(
+          kind: resource.kind, apiVersion: apiVersion,
+          selfLink: resource.selfLink(name: $0.name, namespace: $0.namespace))
+      }
+      return page
     } catch let error as DecodingError {
       throw KubeError.invalidResponse("GET \(listPath): \(error)")
     }
   }
 
-  private func listAllPages<T: KubeObject>(_ type: T.Type, _ listPath: String, _ query: KubeQuery) async throws
+  private func listAllPages<T: KubeObject>(
+    _ type: T.Type, _ resource: KubeResource, _ listPath: String, _ query: KubeQuery) async throws
     -> KubeList<T>
   {
     var first = query
     first.limit = Self.listPageSize
-    var page: ListResponse<T> = try await decodePage(listPath, first)
+    var page: ListResponse<T> = try await decodePage(resource, listPath, first)
     var items = page.items
 
     while let token = page.metadata?.continue, !token.isEmpty {
@@ -138,7 +163,7 @@ public struct KubeClient: Sendable {
       next.continue = token
 
       do {
-        page = try await decodePage(listPath, next)
+        page = try await decodePage(resource, listPath, next)
       } catch KubeError.status(let status) where status.code == 410 {
         throw ExpiredContinue(gone: status)
       }
@@ -156,7 +181,7 @@ public struct KubeClient: Sendable {
   ) async throws -> T {
     let objectPath = resource.objectPath(name: name, namespace: namespace)
     let response = try await transport.send(KubeRequest(path: path(objectPath, KubeQuery())))
-    return try decodeObject(T.self, "GET \(objectPath)", try checked(response))
+    return try decodeObject(T.self, resource, "GET \(objectPath)", try checked(response))
   }
 
   public func patch<T: KubeObject>(
@@ -168,12 +193,16 @@ public struct KubeClient: Sendable {
       method: "PATCH", path: path(objectPath, KubeQuery()), headers: ["Content-Type": strategy.contentType],
       body: body)
     let response = try await transport.send(request)
-    return try decodeObject(T.self, "PATCH \(objectPath)", try checked(response))
+    return try decodeObject(T.self, resource, "PATCH \(objectPath)", try checked(response))
   }
 
-  private func decodeObject<T: KubeObject>(_ type: T.Type, _ what: String, _ data: Data) throws -> T {
+  private func decodeObject<T: KubeObject>(_ type: T.Type, _ resource: KubeResource, _ what: String, _ data: Data)
+    throws -> T
+  {
     do {
-      return try JSONDecoder().decode(T.self, from: data)
+      let object = try JSONDecoder().decode(T.self, from: data)
+      return object.completing(
+        kind: nil, apiVersion: nil, selfLink: resource.selfLink(name: object.name, namespace: object.namespace))
     } catch {
       throw KubeError.invalidResponse("\(what): \(error)")
     }
@@ -200,7 +229,14 @@ public struct KubeClient: Sendable {
       let decoder = JSONDecoder()
       do {
         for try await line in response.lines {
-          if let event = try WatchEvent<T>.parse(line: line, decoder: decoder) { continuation.yield(event) }
+          if let event = try WatchEvent<T>.parse(line: line, decoder: decoder) {
+            // As `modifyWatchEvent`: the self link the object needs.
+            continuation.yield(
+              event.mapObject {
+                $0.completing(
+                  kind: nil, apiVersion: nil, selfLink: resource.selfLink(name: $0.name, namespace: $0.namespace))
+              })
+          }
         }
         continuation.finish()
       } catch {

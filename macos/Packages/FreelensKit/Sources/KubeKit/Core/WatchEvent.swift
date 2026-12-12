@@ -13,6 +13,15 @@ public enum WatchEvent<T: KubeObject>: Sendable {
   /// Only moves the resource version forward.
   case bookmark(resourceVersion: String)
 
+  func mapObject(_ transform: (T) -> T) -> WatchEvent<T> {
+    switch self {
+    case .added(let object): .added(transform(object))
+    case .modified(let object): .modified(transform(object))
+    case .deleted(let object): .deleted(transform(object))
+    case .bookmark: self
+    }
+  }
+
   /// Parses one line of a watch response. Throws the `Status` of an `ERROR` event;
   /// returns `nil` for a line that is not an event, which the TypeScript ignores too.
   static func parse(line: Data, decoder: JSONDecoder) throws -> WatchEvent<T>? {

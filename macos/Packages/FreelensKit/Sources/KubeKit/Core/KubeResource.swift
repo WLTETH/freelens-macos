@@ -15,13 +15,16 @@ public struct KubeResource: Sendable, Hashable {
   public let version: String
   /// The plural resource name, such as `pods`.
   public let plural: String
+  /// The kind of the objects, such as `Pod`. The items of a list carry none.
+  public let kind: String
   public let isNamespaced: Bool
 
-  public init(group: String, version: String, plural: String, isNamespaced: Bool) {
+  public init(group: String, version: String, plural: String, kind: String, isNamespaced: Bool) {
     apiPrefix = group.isEmpty ? "/api" : "/apis"
     self.group = group
     self.version = version
     self.plural = plural
+    self.kind = kind
     self.isNamespaced = isNamespaced
   }
 
@@ -42,6 +45,15 @@ public struct KubeResource: Sendable, Hashable {
       parts += ["namespaces", Self.segment(namespace.flatMap { $0.isEmpty ? nil : $0 } ?? "default")]
     }
     parts += [plural, Self.segment(name)]
+    return parts.joined(separator: "/")
+  }
+
+  /// The `metadata.selfLink` the TypeScript fills in when the API server sends none
+  /// (`ensureMetadataSelfLink`): the path of the object, with its namespace if it has one.
+  public func selfLink(name: String, namespace: String?) -> String {
+    var parts = [apiPrefix, apiVersionWithGroup]
+    if let namespace, !namespace.isEmpty { parts += ["namespaces", namespace] }
+    parts += [plural, name]
     return parts.joined(separator: "/")
   }
 

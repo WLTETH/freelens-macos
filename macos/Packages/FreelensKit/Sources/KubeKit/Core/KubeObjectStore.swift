@@ -253,7 +253,7 @@ public actor KubeObjectStore<T: KubeObject> {
     items = next
     indexByUID = Dictionary(minimumCapacity: next.count)
     for (index, item) in next.enumerated() {
-      if let uid = item.uid, indexByUID[uid] == nil { indexByUID[uid] = index }
+      if indexByUID[item.id] == nil { indexByUID[item.id] = index }
     }
     generation += 1
   }
@@ -288,7 +288,7 @@ public actor KubeObjectStore<T: KubeObject> {
   }
 
   private func put(_ object: T) {
-    if let uid = object.uid, let index = indexByUID[uid] {
+    if let index = indexByUID[object.id] {
       let previous = items[index]
       items[index] = object
       if order(previous, object) || order(object, previous) {

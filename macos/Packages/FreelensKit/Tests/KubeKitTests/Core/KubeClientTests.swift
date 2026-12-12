@@ -11,7 +11,7 @@ import Testing
 
 @Suite struct KubeClientTests {
   @Test func buildsPathsAndQueries() {
-    let crd = KubeResource(group: "apps", version: "v1", plural: "deployments", isNamespaced: true)
+    let crd = KubeResource(group: "apps", version: "v1", plural: "deployments", kind: "Deployment", isNamespaced: true)
 
     #expect(pods.collectionPath() == "/api/v1/pods")
     #expect(pods.collectionPath(namespace: "kube-system") == "/api/v1/namespaces/kube-system/pods")
@@ -124,6 +124,54 @@ import Testing
 
     await #expect(throws: KubeError.http(502)) {
       try await KubeClient(transport: broken).list(TestPod.self, resource: pods)
+    }
+  }
+
+  @Test func completesTheItemsOfAList() async throws {
+    let transport = StubTransport(send: { _ in
+      KubeResponse(
+        status: 200,
+        body: Data(
+          #"{"kind":"PodList","apiVersion":"v1","metadata":{"resourceVersion":"3"},"items":[{"metadata":{"name":"a","namespace":"ns","uid":"u1"}},{"metadata":{"name":"b","namespace":"ns","uid":"u2","selfLink":"/own/link"}}]}"#
+            .utf8))
+    })
+    let list = try await KubeClient(transport: transport).list(TestPod.self, resource: pods)
+
+    #expect(list.items.map(\.kind) == ["Pod", "Pod"])
+    #expect(list.items.map(\.apiVersion) == ["v1", "v1"])
+    #expect(list.items.map(\.selfLink) == ["/api/v1/namespaces/ns/pods/a", "/own/link"])
+  }
+
+  @Test func skipsItemsWithoutMetadataInsteadOfFailingTheList() async throws {
+    let transport = StubTransport(send: { _ in
+      KubeResponse(
+        status: 200,
+        body: Data(
+          #"{"apiVersion":"v1","metadata":{"resourceVersion":"3"},"items":[{"spec":{}},{"metadata":null},{"metadata":{"name":"a","uid":"u"}}]}"#
+            .utf8))
+    })
+    let list = try await KubeClient(transport: transport).list(TestPod.self, resource: nodes)
+
+    #expect(list.items.map(\.name) == ["a"])
+    #expect(list.items.first?.selfLink == "/api/v1/nodes/a")
+  }
+
+  @Test func completesTheSelfLinkOfWatchEventsAndSingleObjects() async throws {
+    let feed = WatchFeed()
+    let transport = StubTransport(
+      send: { _ in KubeResponse(status: 200, body: Data(TestPod("x", namespace: "a").json.utf8)) },
+      stream: { _ in feed.response })
+    let client = KubeClient(transport: transport)
+
+    let pod = try await client.get(TestPod.self, resource: pods, name: "x", namespace: "a")
+    #expect(pod.selfLink == "/api/v1/namespaces/a/pods/x")
+
+    let events = try await client.watch(TestPod.self, resource: pods, resourceVersion: "1")
+    feed.send(watchLine("ADDED", TestPod("y", namespace: "a")))
+    for try await event in events {
+      guard case .added(let added) = event else { continue }
+      #expect(added.selfLink == "/api/v1/namespaces/a/pods/y")
+      break
     }
   }
 
