@@ -9,6 +9,7 @@ import { getInjectable } from "@ogre-tools/injectable";
 import { ipcMain, Menu, Tray } from "electron";
 import applicationDescriptionInjectable from "../../../common/vars/application-description.injectable";
 import isWindowsInjectable from "../../../common/vars/is-windows.injectable";
+import isHeadlessSidecarInjectable from "../../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
 import showApplicationWindowInjectable from "../../start-main-application/lens-window/show-application-window.injectable";
 import trayIconInjectable from "../menu-icon/tray-icon.injectable";
 import { convertToElectronMenuTemplate } from "../reactive-tray-menu-items/converters";
@@ -41,10 +42,16 @@ const electronTrayInjectable = getInjectable({
     const isWindows = di.inject(isWindowsInjectable);
     const logger = di.inject(loggerInjectionToken);
     const trayIcon = di.inject(trayIconInjectable);
+    const isHeadlessSidecar = di.inject(isHeadlessSidecarInjectable);
 
     let tray: Tray | undefined;
 
     const start = () => {
+      // The native app shows the menu bar extra of the headless sidecar.
+      if (isHeadlessSidecar) {
+        return;
+      }
+
       tray = new Tray(trayIcon.get().iconPath);
       tray.setToolTip(applicationDescription);
       tray.setIgnoreDoubleClickEvents(true);

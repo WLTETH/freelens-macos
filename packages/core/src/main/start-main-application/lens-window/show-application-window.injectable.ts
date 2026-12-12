@@ -6,6 +6,7 @@
 
 import { getInjectable } from "@ogre-tools/injectable";
 import focusApplicationInjectable from "../../electron-app/features/focus-application.injectable";
+import isHeadlessSidecarInjectable from "../headless-sidecar/is-headless-sidecar.injectable";
 import createFirstApplicationWindowInjectable from "./application-window/create-first-application-window.injectable";
 import getCurrentApplicationWindowInjectable from "./application-window/get-current-application-window.injectable";
 import splashWindowInjectable from "./splash-window/splash-window.injectable";
@@ -18,8 +19,14 @@ const showApplicationWindowInjectable = getInjectable({
     const createFirstApplicationWindow = di.inject(createFirstApplicationWindowInjectable);
     const splashWindow = di.inject(splashWindowInjectable);
     const focusApplication = di.inject(focusApplicationInjectable);
+    const isHeadlessSidecar = di.inject(isHeadlessSidecarInjectable);
 
     return async () => {
+      // The native app owns every window of the headless sidecar.
+      if (isHeadlessSidecar) {
+        return;
+      }
+
       focusApplication();
 
       const applicationWindow = getApplicationWindow() ?? createFirstApplicationWindow();
