@@ -141,7 +141,6 @@ import Testing
       "addresses":[{"type":"InternalIP","address":"10.0.0.2"},{"type":"Hostname","address":"n"}],
       "nodeInfo":{"kubeletVersion":"v1.30.0","operatingSystem":"linux"}}}
       """#)
-    // The labels are read in key order, where the TypeScript reads them in the order they came.
     #expect(node.roleLabelItems == ["worker", "control-plane", "edge"])
     #expect(node.isMasterNode)
     #expect(node.roleLabels == "worker, control-plane, edge")
@@ -265,5 +264,22 @@ import Testing
     let list = #"{"kind":"PodList","apiVersion":"v1","metadata":{"resourceVersion":"9"},"items":[{"metadata":{"name":"a"}}]}"#
     struct List: Decodable { var items: [Pod] }
     #expect(try JSONDecoder().decode(List.self, from: Data(list.utf8)).items.first?.name == "a")
+  }
+
+  @Test func keysComeInJavaScriptPropertyOrder() throws {
+    // Integer-like keys first, in numeric order; then the others in byte order.
+    let map = ["10": 0, "2": 0, "1": 0, "b": 0, "B": 0, "a": 0, "01": 0, "0": 0, "4294967294": 0, "4294967295": 0, "-1": 0, "é": 0, "z": 0]
+    #expect(JSKeyOrder.keys(map) == ["0", "1", "2", "10", "4294967294", "-1", "01", "4294967295", "B", "a", "b", "z", "é"])
+    #expect(JSKeyOrder.entries(["9": "x", "10": "y"]).map(\.key) == ["9", "10"])
+
+    let configMap = try decode(ConfigMap.self, #"{"metadata":{"name":"c","labels":{"10":"a","9":"b","app":"c"}},"data":{"1":"","10":"","2":"","a":""}}"#)
+    #expect(configMap.keys == ["1", "2", "10", "a"])
+    #expect(configMap.labelStrings == ["9=b", "10=a", "app=c"])
+    let secret = try decode(Secret.self, #"{"metadata":{"name":"s"},"data":{"b":"","2":"","10":""}}"#)
+    #expect(secret.keys == ["2", "10", "b"])
+    let pod = try decode(Pod.self, #"{"metadata":{"name":"p"},"spec":{"nodeSelector":{"10":"x","9":"y"}}}"#)
+    #expect(pod.nodeSelectors == ["9: y", "10: x"])
+    let selector = try JSONDecoder().decode(LabelSelector.self, from: Data(#"{"matchLabels":{"10":"x","9":"y"}}"#.utf8))
+    #expect(selector.matchLabelStrings == ["9:y", "10:x"])
   }
 }

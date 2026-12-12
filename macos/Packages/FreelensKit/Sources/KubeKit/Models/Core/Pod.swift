@@ -213,7 +213,7 @@ public struct Pod: KubeModel {
 
   /// `getNodeSelectors()`: `key: value`.
   public var nodeSelectors: [String] {
-    (spec?.nodeSelector ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }
+    JSKeyOrder.entries(spec?.nodeSelector ?? [:]).map { "\($0.key): \($0.value)" }
   }
 
   /// `getSelectedNodeOs()`.

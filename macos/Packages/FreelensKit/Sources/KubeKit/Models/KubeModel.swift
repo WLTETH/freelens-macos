@@ -123,10 +123,9 @@ extension KubeModel {
 
 /// `stringifyLabels` and `filterOutResourceApplierAnnotations` of `packages/kube-object`.
 public enum KubeLabels {
-  /// `key=value`. `Object.entries` of the TypeScript keeps the order of insertion, which a
-  /// dictionary does not have, so the keys are sorted.
+  /// `key=value` in the order of `Object.entries` (see `JSKeyOrder`).
   public static func stringify(_ labels: [String: String]?) -> [String] {
-    (labels ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+    JSKeyOrder.entries(labels ?? [:]).map { "\($0.key)=\($0.value)" }
   }
 
   public static func isNotResourceApplierAnnotation(_ label: String) -> Bool {

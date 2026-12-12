@@ -107,7 +107,7 @@ public struct LabelSelector: Codable, Sendable, Equatable {
 
   /// `key:value` of each label, in the order of the keys.
   public var matchLabelStrings: [String] {
-    (matchLabels ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key):\($0.value)" }
+    JSKeyOrder.entries(matchLabels ?? [:]).map { "\($0.key):\($0.value)" }
   }
 }
 

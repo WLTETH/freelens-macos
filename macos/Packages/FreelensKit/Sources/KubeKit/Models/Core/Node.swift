@@ -88,7 +88,7 @@ public struct Node: KubeModel {
   public var roleLabelItems: [String] {
     let labels = metadata.labels ?? [:]
     var roles: [String] = []
-    for key in labels.keys.sorted() {
+    for key in JSKeyOrder.keys(labels) {
       // `^.*node-role.kubernetes.io/+(?<role>.+)$`
       guard let range = key.range(of: "node-role.kubernetes.io/") else { continue }
       var role = key[range.upperBound...]

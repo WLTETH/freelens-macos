@@ -18,7 +18,7 @@ public struct ConfigMap: KubeModel {
   public var immutable: Bool?
 
   /// `getKeys()`.
-  public var keys: [String] { (data ?? [:]).keys.sorted() }
+  public var keys: [String] { JSKeyOrder.keys(data ?? [:]) }
 }
 
 /// `SecretType`: the types the add dialog offers; a secret may have any other.
@@ -45,7 +45,7 @@ public struct Secret: KubeModel {
   public var data: [String: String]?
   public var immutable: Bool?
 
-  public var keys: [String] { (data ?? [:]).keys.sorted() }
+  public var keys: [String] { JSKeyOrder.keys(data ?? [:]) }
   public var token: String? { data?["token"] }
 }
 
