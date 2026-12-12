@@ -144,6 +144,8 @@ struct StoredDetailPanelModifier<Panel: View>: ViewModifier {
 /// `decide()`, which runs after the pass.
 struct PanelWidthTracker: Equatable {
   static let minimumWidth: CGFloat = 300
+  /// No limit in practice: the window limits the panel.
+  static let maximumWidth: CGFloat = 10_000
 
   private(set) var total: CGFloat?
   private var decidedTotal: CGFloat?
@@ -195,7 +197,6 @@ struct DetailPanelModifier<Panel: View>: ViewModifier {
       .onExitCommand(perform: isPresented ? { isPresented = false } : nil)
       .inspector(isPresented: $isPresented) {
         panel()
-          .inspectorColumnWidth(min: PanelWidthTracker.minimumWidth, ideal: width)
           .background { SplitViewProbe(edge: edge) }
           .onAppear {
             // A double-click on the edge sets the default width back, as in the Electron app.
@@ -209,6 +210,10 @@ struct DetailPanelModifier<Panel: View>: ViewModifier {
             tracker.panelChanged(newWidth)
             Task { @MainActor in decideWidth() }
           }
+          // Last, so that no modifier above hides the width from the inspector, which then
+          // keeps the system width. AppKit fails the layout with an infinite maximum.
+          .inspectorColumnWidth(
+            min: PanelWidthTracker.minimumWidth, ideal: width, max: PanelWidthTracker.maximumWidth)
       }
       .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newTotal in
         tracker.totalChanged(newTotal)
@@ -271,11 +276,14 @@ public final class SplitViewEdge {
   }
 
   /// Moves the divider at `side` of the view, so that the view gets `width` points.
+  ///
+  /// With Liquid Glass, the panels float over the content, so the edge of the view is the
+  /// position of the divider.
   public func setWidth(_ width: Double) {
     guard let (split, divider) = splitView() else { return }
     switch side {
     case .leading:
-      split.setPosition(split.bounds.width - CGFloat(width) - split.dividerThickness, ofDividerAt: divider)
+      split.setPosition(split.bounds.width - CGFloat(width), ofDividerAt: divider)
     case .trailing:
       split.setPosition(split.arrangedSubviews[divider].frame.minX + CGFloat(width), ofDividerAt: divider)
     }
@@ -298,11 +306,14 @@ public final class SplitViewEdge {
     return nil
   }
 
-  /// The rectangle between two side-by-side frames, widened by `dividerSlop` on each side.
-  nonisolated static func dividerRect(leadingFrame: NSRect, trailingFrame: NSRect, height: CGFloat) -> NSRect {
-    let minX = min(leadingFrame.maxX, trailingFrame.minX) - dividerSlop
-    let maxX = max(leadingFrame.maxX, trailingFrame.minX) + dividerSlop
-    return NSRect(x: minX, y: 0, width: maxX - minX, height: height)
+  /// The band around the edge of the view at `side`, `dividerSlop` wide on each side. The
+  /// arranged subviews can overlap, as the panels float over the content with Liquid Glass, so
+  /// the band follows the edge of the view rather than the gap between the two subviews.
+  nonisolated static func dividerRect(
+    side: Side, leadingFrame: NSRect, trailingFrame: NSRect, height: CGFloat
+  ) -> NSRect {
+    let edge = side == .leading ? trailingFrame.minX : leadingFrame.maxX
+    return NSRect(x: edge - dividerSlop, y: 0, width: dividerSlop * 2, height: height)
   }
 
   private func updateMonitor() {
@@ -327,7 +338,7 @@ public final class SplitViewEdge {
       let (split, divider) = splitView()
     else { return false }
     let rect = Self.dividerRect(
-      leadingFrame: split.arrangedSubviews[divider].frame, trailingFrame: split.arrangedSubviews[divider + 1].frame,
+      side: side, leadingFrame: split.arrangedSubviews[divider].frame, trailingFrame: split.arrangedSubviews[divider + 1].frame,
       height: split.bounds.height)
     guard split.convert(rect, to: nil).contains(event.locationInWindow) else { return false }
     action()
