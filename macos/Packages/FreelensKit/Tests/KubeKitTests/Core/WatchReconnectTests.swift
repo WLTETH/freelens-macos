@@ -112,6 +112,30 @@ import Testing
     try await waiter.value
   }
 
+  @Test func aTimerThatFiresDuringAProbeStartsNoSecondProbe() async throws {
+    let probes = Mutex(0)
+    let reconnect = SharedWatchReconnect(
+      probe: {
+        probes.withLock { $0 += 1 }
+        try await Task.sleep(for: .seconds(600))
+        return true
+      },
+      sleep: Self.stuckOnLongWaits, random: { 0 })
+
+    let waiter = Task { try await reconnect.wait(failures: 1) }
+    try await Task.sleep(for: .milliseconds(50))
+    // The wake() that comes after the sleep of the timer ended and before its call arrives.
+    await reconnect.wake()
+    #expect(await eventually { probes.withLock { $0 } == 1 })
+
+    await reconnect.probeTimerFired()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(probes.withLock { $0 } == 1)
+
+    waiter.cancel()
+    await #expect(throws: CancellationError.self) { try await waiter.value }
+  }
+
   @Test func marksTheClusterUnreachableWhileProbesFail() async throws {
     let reconnect = SharedWatchReconnect(probe: { false }, sleep: Self.quick(), random: { 0 })
 
