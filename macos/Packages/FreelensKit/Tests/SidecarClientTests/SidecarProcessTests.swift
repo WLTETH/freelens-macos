@@ -37,6 +37,54 @@ func isRunning(_ pid: pid_t) -> Bool {
     #expect(status & 0x7F == SIGTERM)
   }
 
+  @Test func passesTheHandshakeArgumentLast() async throws {
+    // The script writes the handshake only when `--handshake-fd=3` follows the
+    // arguments of the configuration, as the real sidecar does.
+    let (process, handshake) = try await SidecarProcess.launch(
+      fakeSidecar(
+        #"[ "$2" = "--handshake-fd=3" ] && [ -z "$3" ] || exit 7; { tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#
+      ))
+    defer { process.terminate() }
+
+    #expect(SidecarProcess.handshakeArgument == "--handshake-fd=3")
+    #expect(handshake == (try Fixtures.handshake))
+  }
+
+  @Test func givesTheSidecarNoTerminal() async throws {
+    var master: Int32 = 0
+    var slave: Int32 = 0
+    #expect(openpty(&master, &slave, nil, nil, nil) == 0)
+    defer {
+      close(master)
+      close(slave)
+    }
+
+    // The script exits without a handshake when descriptor 1 or 2 is a terminal.
+    let (process, handshake) = try await SidecarProcess.launch(
+      fakeSidecar(
+        #"[ -t 1 ] || [ -t 2 ] && exit 8; { tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#),
+      standardOutput: slave, standardError: slave)
+    defer { process.terminate() }
+
+    #expect(handshake == (try Fixtures.handshake))
+  }
+
+  @Test func passesAnotherDescriptorOfTheAppAsStandardOutput() async throws {
+    let output = FileManager.default.temporaryDirectory.appending(path: "sidecar-out-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: output) }
+    let file = open(output.path, O_WRONLY | O_CREAT, 0o600)
+    defer { close(file) }
+
+    let (process, _) = try await SidecarProcess.launch(
+      fakeSidecar(
+        #"echo hello; { tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#),
+      standardOutput: file, standardError: 2)
+    defer { process.terminate() }
+
+    let text = try String(contentsOf: output, encoding: .utf8)
+    #expect(text == "hello\n")
+  }
+
   @Test func readsAHandshakeWithoutNewlineAtEOF() async throws {
     let (process, handshake) = try await SidecarProcess.launch(
       fakeSidecar(#"tr -d '\n' < "$1" >&3; exec 3>&-; exec sleep 30"#))

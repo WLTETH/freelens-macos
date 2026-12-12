@@ -46,6 +46,9 @@ private let spawnLock = Mutex(())
 public final class SidecarProcess: Sendable {
   /// The file descriptor of the pipe that carries the handshake, in the sidecar.
   public static let handshakeDescriptor: Int32 = 3
+  /// The argument that tells the sidecar to write the handshake to `handshakeDescriptor`.
+  /// `spawn` appends it after the arguments of the configuration.
+  public static let handshakeArgument = "--handshake-fd=\(handshakeDescriptor)"
   /// The longest handshake line the client reads.
   static let maxHandshakeBytes = 64 * 1024
 
@@ -67,6 +70,14 @@ public final class SidecarProcess: Sendable {
   public static func launch(_ configuration: SidecarLaunchConfiguration) async throws -> (
     SidecarProcess, PipeHandshake
   ) {
+    try await launch(configuration, standardOutput: 1, standardError: 2)
+  }
+
+  /// `standardOutput` and `standardError` are the descriptors of the app that become
+  /// descriptors 1 and 2 of the sidecar, unless they are terminals (see `spawn`).
+  static func launch(
+    _ configuration: SidecarLaunchConfiguration, standardOutput: Int32, standardError: Int32
+  ) async throws -> (SidecarProcess, PipeHandshake) {
     // One lock over the pipe and the spawn: a second launch cannot inherit the ends
     // of this pipe before they are close-on-exec, or before the parent closes the
     // write end.
@@ -74,7 +85,8 @@ public final class SidecarProcess: Sendable {
       let (readEnd, writeEnd) = try makePipe()
 
       do {
-        let process = try spawn(configuration, handshakeWriteEnd: writeEnd)
+        let process = try spawn(
+          configuration, handshakeWriteEnd: writeEnd, standardOutput: standardOutput, standardError: standardError)
         // Only the sidecar may hold the write end, or the read below never sees EOF.
         close(writeEnd)
         return (readEnd, process)
@@ -228,7 +240,8 @@ public final class SidecarProcess: Sendable {
   }
 
   private static func spawn(
-    _ configuration: SidecarLaunchConfiguration, handshakeWriteEnd: Int32
+    _ configuration: SidecarLaunchConfiguration, handshakeWriteEnd: Int32, standardOutput: Int32,
+    standardError: Int32
   ) throws -> SidecarProcess {
     var fileActions: posix_spawn_file_actions_t?
     var attributes: posix_spawnattr_t?
@@ -241,8 +254,19 @@ public final class SidecarProcess: Sendable {
 
     // Close every descriptor of the app in the sidecar except the ones named here.
     posix_spawn_file_actions_addopen(&fileActions, 0, "/dev/null", O_RDONLY, 0)
-    posix_spawn_file_actions_addinherit_np(&fileActions, 1)
-    posix_spawn_file_actions_addinherit_np(&fileActions, 2)
+    // The sidecar logs to a file of its own, so it needs no terminal. A terminal that
+    // goes away, such as the console of a debugger session, can leave a process that
+    // opens it blocked in `open` for good, and then the sidecar never notices that the
+    // app is gone. A terminal becomes /dev/null.
+    for (source, target) in [(standardOutput, Int32(1)), (standardError, Int32(2))] {
+      if isatty(source) != 0 {
+        posix_spawn_file_actions_addopen(&fileActions, target, "/dev/null", O_WRONLY, 0)
+      } else if source == target {
+        posix_spawn_file_actions_addinherit_np(&fileActions, target)
+      } else {
+        posix_spawn_file_actions_adddup2(&fileActions, source, target)
+      }
+    }
     posix_spawn_file_actions_adddup2(&fileActions, handshakeWriteEnd, handshakeDescriptor)
 
     var defaultSignals = sigset_t()
@@ -257,7 +281,8 @@ public final class SidecarProcess: Sendable {
       Int16(POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
 
     let path = configuration.executableURL.path
-    let argv = [path] + configuration.arguments
+    // The sidecar writes the handshake only when it is told the descriptor.
+    let argv = [path] + configuration.arguments + [handshakeArgument]
     let environment =
       configuration.environment ?? ProcessInfo.processInfo.environment
     let envp = environment.map { "\($0.key)=\($0.value)" }

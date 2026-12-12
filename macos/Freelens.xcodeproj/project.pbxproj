@@ -12,6 +12,7 @@
 		A00000000000000000000103 /* DesignSystem in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000203 /* DesignSystem */; };
 		A00000000000000000000104 /* AppFeatures in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000204 /* AppFeatures */; };
 		A00000000000000000000105 /* ExtensionBridge in Frameworks */ = {isa = PBXBuildFile; productRef = A00000000000000000000205 /* ExtensionBridge */; };
+		A00000000000000000000106 /* sidecar in Copy Sidecar */ = {isa = PBXBuildFile; fileRef = A00000000000000000000305 /* sidecar */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -29,6 +30,7 @@
 		A00000000000000000000302 /* FreelensAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = FreelensAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A00000000000000000000303 /* FreelensKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FreelensKit; path = Packages/FreelensKit; sourceTree = "<group>"; };
 		A00000000000000000000304 /* bundle-sidecar.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "bundle-sidecar.sh"; sourceTree = "<group>"; };
+		A00000000000000000000305 /* sidecar */ = {isa = PBXFileReference; lastKnownFileType = folder; path = sidecar; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -74,6 +76,7 @@
 				A00000000000000000000312 /* FreelensAppTests */,
 				A00000000000000000000303 /* FreelensKit */,
 				A00000000000000000000304 /* bundle-sidecar.sh */,
+				A00000000000000000000305 /* sidecar */,
 				A00000000000000000000502 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -97,7 +100,7 @@
 				A00000000000000000000421 /* Sources */,
 				A00000000000000000000411 /* Frameworks */,
 				A00000000000000000000422 /* Resources */,
-				A00000000000000000000431 /* Bundle sidecar */,
+				A00000000000000000000431 /* Copy Sidecar */,
 			);
 			buildRules = (
 			);
@@ -200,28 +203,19 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-/* Begin PBXShellScriptBuildPhase section */
-		A00000000000000000000431 /* Bundle sidecar */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
+/* Begin PBXCopyFilesBuildPhase section */
+		A00000000000000000000431 /* Copy Sidecar */ = {
+			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 7;
 			files = (
+				A00000000000000000000106 /* sidecar in Copy Sidecar */,
 			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/scripts/bundle-sidecar.sh",
-			);
-			name = "Bundle sidecar";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
+			name = "Copy Sidecar";
 			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/scripts/bundle-sidecar.sh\"\n";
 		};
-/* End PBXShellScriptBuildPhase section */
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A00000000000000000000421 /* Sources */ = {
@@ -254,6 +248,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_OPTIMIZATION_LEVEL = 0;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
@@ -270,6 +265,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				SDKROOT = macosx;
