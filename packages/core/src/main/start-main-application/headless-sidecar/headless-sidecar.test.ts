@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import { writeSync } from "node:fs";
 import { loggerInjectionToken } from "@freelensapp/logger";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import electronAppInjectable from "../../electron-app/electron-app.injectable";
@@ -15,6 +16,7 @@ import showDockForFirstOpenedWindowInjectable from "../../electron-app/runnables
 import setupDeepLinkingInjectable from "../../electron-app/runnables/setup-deep-linking.injectable";
 import setupMainWindowVisibilityAfterActivationInjectable from "../../electron-app/runnables/setup-main-window-visibility-after-activation.injectable";
 import { getDiForUnitTesting } from "../../getDiForUnitTesting";
+import stopShellSessionsInjectable from "../../native-bridge/stop-shell-sessions.injectable";
 import commandLineArgumentsInjectable from "../../utils/command-line-arguments.injectable";
 import createFirstApplicationWindowInjectable from "../lens-window/application-window/create-first-application-window.injectable";
 import getCurrentApplicationWindowInjectable from "../lens-window/application-window/get-current-application-window.injectable";
@@ -30,6 +32,11 @@ import logHeadlessSidecarReadyInjectable from "./log-headless-sidecar-ready.inje
 
 import type { DiContainer } from "@ogre-tools/injectable";
 import type { Mock } from "vitest";
+
+vi.mock("node:fs", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:fs")>()),
+  writeSync: vi.fn(),
+}));
 
 const globalFlags = globalThis as Record<symbol, unknown>;
 
@@ -167,6 +174,10 @@ describe.each([
   it(
     headless ? "logs an uncaught exception and exits with a non-zero code" : "leaves uncaught exceptions to Electron",
     () => {
+      const stopShellSessions = vi.fn();
+
+      di.override(stopShellSessionsInjectable, () => stopShellSessions);
+
       const on = vi.spyOn(process, "on").mockImplementation(() => process);
       let handlers: unknown[];
 
@@ -182,10 +193,18 @@ describe.each([
       if (headless) {
         const thrown = new Error("some error");
 
+        vi.mocked(writeSync).mockClear();
+
         (handlers[0] as (error: Error) => void)(thrown);
 
         expect(error.mock.calls).toEqual([["[SIDECAR]: uncaught exception, exiting", thrown]]);
+        // The logger writes asynchronously, and the exit would lose its line.
+        expect(vi.mocked(writeSync).mock.calls).toEqual([
+          [2, `[SIDECAR]: uncaught exception, exiting: ${thrown.stack}\n`],
+        ]);
+        expect(stopShellSessions).toHaveBeenCalledTimes(1);
         expect(app.exit.mock.calls).toEqual([[1]]);
+        expect(vi.mocked(writeSync).mock.invocationCallOrder[0]).toBeLessThan(app.exit.mock.invocationCallOrder[0]);
       }
     },
   );
