@@ -246,7 +246,7 @@ public actor KubeObjectStore<T: KubeObject> {
       next = kept
     }
 
-    replaceItems(next.sorted(by: order))
+    replaceItems(next.stableSorted(by: order))
   }
 
   private func replaceItems(_ next: [T]) {
@@ -292,14 +292,14 @@ public actor KubeObjectStore<T: KubeObject> {
       let previous = items[index]
       items[index] = object
       if order(previous, object) || order(object, previous) {
-        replaceItems(items.sorted(by: order))
+        replaceItems(items.stableSorted(by: order))
       } else {
         generation += 1
       }
     } else {
       var next = items
       next.append(object)
-      replaceItems(next.sorted(by: order))
+      replaceItems(next.stableSorted(by: order))
     }
     publish()
   }
@@ -506,7 +506,7 @@ public actor KubeObjectStore<T: KubeObject> {
     guard changed else { return }
 
     var next = working.compactMap { $0 }
-    if needsSort { next.sort(by: order) }
+    if needsSort { next = next.stableSorted(by: order) }
     replaceItems(next)
     publish()
   }

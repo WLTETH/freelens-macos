@@ -14,12 +14,25 @@ public protocol KubeObject: Codable, Sendable {
   var resourceVersion: String? { get }
 }
 
-/// The default order of a store: by name, then namespace, then uid, so that the order
-/// does not depend on the input.
+private let englishLocale = Locale(identifier: "en")
+
+/// The default order of a store, as `sortCompare` of `packages/utilities` gives it for
+/// `getName()`: names compare naturally in English (`web-9` before `web-10`, `alpha` before
+/// `Zeta`), and names the collation holds equal fall back to code point order. Nothing else
+/// decides: equal names keep their order, which is why a sort has to be stable.
 public func defaultKubeOrder<T: KubeObject>(_ lhs: T, _ rhs: T) -> Bool {
-  if lhs.name != rhs.name { return lhs.name < rhs.name }
-  let lhsNamespace = lhs.namespace ?? ""
-  let rhsNamespace = rhs.namespace ?? ""
-  if lhsNamespace != rhsNamespace { return lhsNamespace < rhsNamespace }
-  return (lhs.uid ?? "") < (rhs.uid ?? "")
+  let natural = lhs.name.compare(rhs.name, options: .numeric, range: nil, locale: englishLocale)
+  if natural != .orderedSame { return natural == .orderedAscending }
+  return lhs.name < rhs.name
+}
+
+extension Sequence {
+  /// Sorts with `areInIncreasingOrder`, keeping the order of elements that compare equal.
+  func stableSorted(by areInIncreasingOrder: (Element, Element) -> Bool) -> [Element] {
+    enumerated().sorted { lhs, rhs in
+      if areInIncreasingOrder(lhs.element, rhs.element) { return true }
+      if areInIncreasingOrder(rhs.element, lhs.element) { return false }
+      return lhs.offset < rhs.offset
+    }.map(\.element)
+  }
 }

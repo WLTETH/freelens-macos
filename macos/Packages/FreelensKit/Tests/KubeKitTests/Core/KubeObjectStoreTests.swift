@@ -469,3 +469,27 @@ func pagedPods(count: Int, namespace: String = "default", version: String = "100
     #expect(loaded)
   }
 }
+
+@Suite struct DefaultOrderTests {
+  func sorted(_ names: [String]) -> [String] {
+    names.map { TestPod($0) }.stableSorted(by: defaultKubeOrder).map(\.name)
+  }
+
+  @Test func ordersNamesNaturallyInEnglish() {
+    #expect(sorted(["web-10", "web-9", "web-100", "web-1"]) == ["web-1", "web-9", "web-10", "web-100"])
+    #expect(sorted(["Zeta", "alpha", "Beta"]) == ["alpha", "Beta", "Zeta"])
+  }
+
+  @Test func holdsEqualNamesInTheirOrder() {
+    let items = [
+      TestPod("same", namespace: "z"), TestPod("same", namespace: "a"), TestPod("other", namespace: "m"),
+    ]
+
+    // No namespace or uid tie-break: the stable sort keeps the input order.
+    #expect(items.stableSorted(by: defaultKubeOrder).compactMap(\.namespace) == ["m", "z", "a"])
+  }
+
+  @Test func ordersNamesTheCollationHoldsEqualByCodePoint() {
+    #expect(sorted(["name1", "name01"]) == ["name01", "name1"])
+  }
+}
