@@ -6,6 +6,7 @@
   },
   "include": [
     "freelens/src/main/**/*",
+    "freelens/src/sidecar/**/*",
     "freelens/src/common/**/*",
     "freelens/src/freelens-extension-api.ts",
     "packages/core/src/**/main/**/*",

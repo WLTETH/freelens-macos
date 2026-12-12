@@ -79,6 +79,9 @@
         // stay installable in the packaged app, while renderer imports may be
         // devDependencies
         "src/main/index.ts!",
+        // the headless sidecar of the native macOS app, a second entry of the
+        // main build
+        "src/sidecar/index.ts!",
         "src/renderer/index.ts",
         // the ambient type of the FreelensExtensionApi global: tsconfig.json
         // includes it, and nothing imports it
@@ -93,7 +96,8 @@
         "src/**/*.ts",
         "src/common/**/*.ts!",
         "src/freelens-extension-api.ts!",
-        "src/main/**/*.ts!"
+        "src/main/**/*.ts!",
+        "src/sidecar/**/*.ts!"
       ],
       // the electron-vite plugin turns every input of electron.vite.config.ts
       // into a production entry, the renderer included, which would demand
