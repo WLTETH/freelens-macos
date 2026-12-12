@@ -101,6 +101,46 @@ func isRunning(_ pid: pid_t) -> Bool {
     process.terminate()
   }
 
+  @Test func stopsTheChildrenOfASidecarThatExited() async throws {
+    let marker = FileManager.default.temporaryDirectory.appending(path: "sidecar-child-\(UUID().uuidString).pid")
+    defer { try? FileManager.default.removeItem(at: marker) }
+
+    let (process, _) = try await SidecarProcess.launch(
+      fakeSidecar(
+        #"sleep 600 & echo $! > ""# + marker.path
+          + #""; { tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; sleep 0.2; exit 1"#
+      ))
+    #expect(await process.waitForExit() == 1 << 8)
+
+    let child = try #require(
+      pid_t(String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+    for _ in 0..<150 where isRunning(child) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(!isRunning(child))
+  }
+
+  @Test func killsAChildThatIgnoresSIGTERM() async throws {
+    let marker = FileManager.default.temporaryDirectory.appending(path: "sidecar-child-\(UUID().uuidString).pid")
+    defer { try? FileManager.default.removeItem(at: marker) }
+
+    let (process, _) = try await SidecarProcess.launch(
+      fakeSidecar(
+        #"(trap '' TERM; exec sleep 600) & echo $! > ""# + marker.path
+          + #""; { tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#
+      ))
+    process.terminate()
+    _ = await process.waitForExit()
+
+    let child = try #require(
+      pid_t(String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+    // SIGKILL comes after the grace period of the fake sidecar, 2 seconds.
+    for _ in 0..<200 where isRunning(child) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(!isRunning(child))
+  }
+
   @Test func reportsAMissingExecutable() async throws {
     let configuration = SidecarLaunchConfiguration(executableURL: URL(filePath: "/nonexistent/sidecar"))
 

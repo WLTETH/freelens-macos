@@ -113,7 +113,8 @@ public final class SidecarProcess: Sendable {
   }
 
   /// Sends SIGTERM to the process group of the sidecar, and SIGKILL after the grace
-  /// period if it is still running.
+  /// period if the sidecar is still running. Once the sidecar exited, the exit watcher
+  /// stops the rest of its group.
   public func terminate() {
     guard exitStatus == nil else { return }
     signalGroup(SIGTERM)
@@ -130,20 +131,64 @@ public final class SidecarProcess: Sendable {
     if killpg(pid, signal) != 0 { kill(pid, signal) }
   }
 
+  /// Waits for the sidecar on a thread of its own. When it exited and left children,
+  /// the status is published at once, but the process stays a zombie until the rest of
+  /// its group is gone: the zombie keeps the group ID, so that `killpg` cannot reach
+  /// another group. The rest of the group (the proxy, port forwards, shells) gets
+  /// SIGTERM, and SIGKILL after the grace period.
   private func watchExit() {
     let pid = pid
+    let gracePeriod = gracePeriod
     let thread = Thread { [self] in
-      var status: Int32 = 0
-      while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+      var info = siginfo_t()
+      while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) == -1 && errno == EINTR {}
+
+      let status = Self.waitStatus(info)
+      // Without other members nothing can join the group any more: reap at once, so
+      // that the process is gone when the waiters hear of the exit.
+      let leftChildren = Self.groupHasOtherMembers(pid)
+      if !leftChildren { Self.reap(pid) }
+
       let waiters = exitState.withLock { state in
         state.status = status
         defer { state.waiters = [] }
         return state.waiters
       }
       for waiter in waiters { waiter.resume(returning: status) }
+
+      guard leftChildren else { return }
+
+      killpg(pid, SIGTERM)
+      let deadline = ContinuousClock.now + gracePeriod
+      while Self.groupHasOtherMembers(pid), ContinuousClock.now < deadline {
+        usleep(20_000)
+      }
+      if Self.groupHasOtherMembers(pid) { killpg(pid, SIGKILL) }
+      Self.reap(pid)
     }
     thread.name = "SidecarProcess.waitpid"
     thread.start()
+  }
+
+  private static func reap(_ pid: pid_t) {
+    var status: Int32 = 0
+    while waitpid(pid, &status, 0) == -1 && errno == EINTR {}
+  }
+
+  /// The status as `waitpid` reports it, from what `waitid` reports.
+  static func waitStatus(_ info: siginfo_t) -> Int32 {
+    switch info.si_code {
+    case CLD_EXITED: (info.si_status & 0xFF) << 8
+    case CLD_DUMPED: (info.si_status & 0x7F) | 0x80
+    default: info.si_status & 0x7F
+    }
+  }
+
+  /// Whether a process other than the leader is still in the group of `leader`.
+  static func groupHasOtherMembers(_ leader: pid_t) -> Bool {
+    var members = [pid_t](repeating: 0, count: 256)
+    let count = proc_listpgrppids(leader, &members, Int32(members.count * MemoryLayout<pid_t>.size))
+    return members.prefix(Int(max(count, 0))).contains { $0 != leader && $0 != 0 }
   }
 
   private static func makePipe() throws -> (Int32, Int32) {
