@@ -99,11 +99,14 @@ public final class ShellModel {
       }
     }
 
-    do {
-      try await hotbarSync.start()
-      try await userStoreSync.start()
-    } catch {
-      Self.logger.error("Could not load a store: \(String(describing: error), privacy: .public)")
+    // Each store loads on its own: the user store still loads when the hotbar store fails.
+    for sync in [hotbarSync, userStoreSync] {
+      do {
+        try await sync.start()
+      } catch {
+        Self.logger.error(
+          "Could not load \(sync.configName, privacy: .public): \(String(describing: error), privacy: .public)")
+      }
     }
   }
 

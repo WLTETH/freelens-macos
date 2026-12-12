@@ -218,6 +218,21 @@ final class Applied {
     #expect(model.notifications.notifications.first?.status == .error)
   }
 
+  @Test func loadsTheUserStoreWhenTheHotbarStoreFails() async {
+    let messaging = FakeMessaging()
+    messaging.answer(
+      "core-persistent-storage-state lens-hotbar-store",
+      with: ["callWasSuccessful": false, "error": "no such store"])
+    messaging.answer(
+      "core-persistent-storage-state lens-user-store",
+      with: ["callWasSuccessful": true, "response": ["preferences": ["hotbarAutoHide": true]]])
+
+    let model = ShellModel()
+    await model.connect(to: messaging)
+    #expect(model.hotbarAutoHide)
+    model.disconnect()
+  }
+
   @Test func connectsToTheSidecar() async throws {
     let messaging = FakeMessaging()
     messaging.answer(
