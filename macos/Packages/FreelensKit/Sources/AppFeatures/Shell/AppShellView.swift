@@ -34,11 +34,16 @@ public struct AppShellView: View {
     self.model = model
   }
 
+  /// The width of the hotbar and its divider, when the hotbar shows.
+  static func fixedWidth(showsHotbar: Bool) -> Double {
+    showsHotbar ? hotbarWidth + 1 : 0
+  }
+
   public var body: some View {
     let route = model.navigator.current
     let pageSidebar = sidebar(for: route)
     let showsHotbar = !model.hotbarAutoHide
-    let fixedWidth = showsHotbar ? hotbarWidth + 1 : 0
+    let fixedWidth = Self.fixedWidth(showsHotbar: showsHotbar)
     let scope = SidebarStorage.scope(for: route)
     let sidebarWidth = model.sidebarStorage.state(for: scope).width
 
@@ -78,6 +83,8 @@ public struct AppShellView: View {
           guard sidebar(for: model.navigator.current) != nil else { return }
           model.sidebarStorage.setWidth(
             ShellSidebarWidth.default, for: SidebarStorage.scope(for: model.navigator.current))
+          // Read the hotbar setting now: it can change after the window appears.
+          let fixedWidth = Self.fixedWidth(showsHotbar: !model.hotbarAutoHide)
           sidebarEdge.setWidth(fixedWidth + ShellSidebarWidth.default)
         }
       }
