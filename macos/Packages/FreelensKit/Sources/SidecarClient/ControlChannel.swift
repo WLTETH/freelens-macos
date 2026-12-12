@@ -65,13 +65,13 @@ public actor ControlChannel {
       let ready = try await withDeadline(readyTimeout) {
         let hello = Frame.hello(
           clientName: client.name, clientVersion: client.version, protocolVersion: sidecarProtocolVersion)
-        try await transport.send(hello.encoded())
-
         let text: String
 
         do {
+          try await transport.send(hello.encoded())
           text = try await transport.receive()
         } catch SidecarClientError.closed(code: CloseCode.unsupportedVersion) {
+          // The sidecar refused the version of this client.
           throw SidecarClientError.unsupportedVersion(sidecarProtocolVersion)
         }
 
