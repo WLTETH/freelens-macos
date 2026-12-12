@@ -180,6 +180,19 @@ final class Applied {
     #expect(model.activeEntityId == "c1")
   }
 
+  @Test(arguments: [ShellRoute.preferences(), .addCluster, .entitySettings(entityId: "c1"), .terminal])
+  func leavingAClusterClearsTheActiveEntity(next: ShellRoute) {
+    let model = makeModel()
+    model.navigator.navigate(to: .cluster(id: "c1"))
+    model.updateActiveEntity()
+    model.navigator.navigate(to: next)
+    model.updateActiveEntity()
+    #expect(model.activeEntityId == nil)
+    model.navigator.navigate(to: .catalog())
+    model.updateActiveEntity()
+    #expect(model.activeEntityId == "catalog-entity")
+  }
+
   @Test func theMenuTogglesTheHotbar() {
     let model = makeModel()
     let add = model.menuItems(for: Self.cluster)[0]

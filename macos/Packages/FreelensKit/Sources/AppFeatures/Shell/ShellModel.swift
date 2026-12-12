@@ -60,6 +60,7 @@ public final class ShellModel {
 
   @ObservationIgnored private var hotbarSync: CoreStoreSync?
   @ObservationIgnored private var userStoreSync: CoreStoreSync?
+  @ObservationIgnored private var lastRoute: ShellRoute?
   @ObservationIgnored private var catalogTask: Task<Void, Never>?
 
   public init(
@@ -157,9 +158,15 @@ public final class ShellModel {
   /// Follows the page that is open, to mark the entity it belongs to.
   public func updateActiveEntity() {
     let route = navigator.current
+    defer { lastRoute = route }
     if let clusterId = route.clusterId {
       activeEntityId = clusterId
       return
+    }
+    // Leaving the view of a cluster clears the active entity, as `ClusterView` does when it
+    // closes in the Electron app.
+    if lastRoute?.clusterId != nil {
+      activeEntityId = nil
     }
     let general = entities.values.filter { $0.kind == "General" }.sorted { $0.uid < $1.uid }
     if let match = general.first(where: { entity in entity.path.map(route.matches(path:)) ?? false }) {
