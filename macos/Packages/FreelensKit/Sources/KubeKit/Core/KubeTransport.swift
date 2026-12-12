@@ -79,17 +79,50 @@ public struct ProxyKubeTransport: KubeTransport {
     let (bytes, response) = try await proxy.session.bytes(for: try urlRequest(request))
     guard let http = response as? HTTPURLResponse else { throw KubeError.invalidResponse("not an HTTP response") }
 
+    return KubeStreamResponse(status: http.statusCode, lines: KubeLineSplitter.lines(of: bytes))
+  }
+}
+
+/// Splits the bytes of a watch response into lines the way the TypeScript does, on
+/// `\r\n`, `\r` and `\n` only. `AsyncBytes.lines` also splits on U+0085, U+2028 and
+/// U+2029, which JSON may carry unescaped in a string: an event that contains one
+/// would turn into two lines that do not parse.
+struct KubeLineSplitter {
+  private var buffer = Data()
+
+  /// Adds one byte. Returns the line it ends, if any. An empty line, as between the
+  /// `\r` and `\n` of a CRLF, is not returned.
+  mutating func push(_ byte: UInt8) -> Data? {
+    guard byte == 0x0A || byte == 0x0D else {
+      buffer.append(byte)
+      return nil
+    }
+    return finish()
+  }
+
+  /// The unfinished line at the end of the input, if any.
+  mutating func finish() -> Data? {
+    guard !buffer.isEmpty else { return nil }
+    defer { buffer = Data() }
+    return buffer
+  }
+
+  static func lines<Bytes: AsyncSequence & Sendable>(of bytes: Bytes) -> AsyncThrowingStream<Data, Error>
+  where Bytes.Element == UInt8 {
     let (lines, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
     let task = Task {
+      var splitter = KubeLineSplitter()
       do {
-        for try await line in bytes.lines { continuation.yield(Data(line.utf8)) }
+        for try await byte in bytes {
+          if let line = splitter.push(byte) { continuation.yield(line) }
+        }
+        if let rest = splitter.finish() { continuation.yield(rest) }
         continuation.finish()
       } catch {
         continuation.finish(throwing: error)
       }
     }
     continuation.onTermination = { _ in task.cancel() }
-
-    return KubeStreamResponse(status: http.statusCode, lines: lines)
+    return lines
   }
 }
