@@ -38,6 +38,8 @@ struct KubernetesPreferencesPage: View {
                 prompt: Text("https://artifacts.example.com/kubernetes/kubectl")
               )
               .labelsHidden()
+              .textFieldStyle(.roundedBorder)
+              .frame(minWidth: 280, idealWidth: 360)
               if !preferences.downloadCustomMirror.isEmpty, !URLRules.isUrl(preferences.downloadCustomMirror) {
                 Text("Wrong url format").font(.callout).foregroundStyle(StatusTone.error.text)
               }
@@ -159,6 +161,8 @@ struct PathField: View {
     VStack(alignment: .leading, spacing: 4) {
       TextField(label, text: $draft, prompt: Text(prompt))
         .labelsHidden()
+        // A bezel shows where the empty field is, in the trailing column of the row.
+        .textFieldStyle(.roundedBorder)
         .focused($isFocused)
         .onSubmit { commit(draft) }
         .onChange(of: isFocused) { _, focused in
@@ -182,6 +186,8 @@ struct PathField: View {
           .foregroundStyle(StatusTone.error.text)
       }
     }
+    // A field in the trailing column of a form row has no width of its own.
+    .frame(minWidth: 280, idealWidth: 360)
   }
 }
 
