@@ -87,3 +87,20 @@ struct EntitySettingGroup: Identifiable {
     }
   }
 }
+
+/// The tab the user chose, and the entity it was chosen for. The choice does not carry over to
+/// another entity, which opens on its first tab as the Electron route does.
+struct EntitySettingTabSelection: Equatable {
+  var entityId: String?
+  var tab: String?
+
+  /// The tab with the lowest order number.
+  static func defaultTab(of tabs: [EntitySettingTab]) -> String? {
+    tabs.min { $0.orderNumber < $1.orderNumber }?.id
+  }
+
+  /// The chosen tab, when it was chosen for `entityId`.
+  func tab(for entityId: String) -> String? {
+    self.entityId == entityId ? tab : nil
+  }
+}

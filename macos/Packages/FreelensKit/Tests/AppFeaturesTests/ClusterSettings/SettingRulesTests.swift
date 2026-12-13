@@ -3,6 +3,8 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import DesignSystem
+import SwiftUI
 import Testing
 
 @testable import AppFeatures
@@ -109,5 +111,34 @@ import Testing
     let hsl = try #require(IconColorChoice.color(from: "hsl(10, 50%, 30%)"))
     let seeded = IconColorChoice.hex(of: hsl)
     #expect(!CustomColorCommit.shouldSave(hex: IconColorChoice.hex(of: hsl), seeded: seeded))
+  }
+}
+
+@MainActor
+@Suite struct EntitySettingTabSelectionTests {
+  @Test func aChosenTabDoesNotCarryOverToAnotherEntity() {
+    let selection = EntitySettingTabSelection(entityId: "a", tab: "metrics")
+    #expect(selection.tab(for: "a") == "metrics")
+    #expect(selection.tab(for: "b") == nil)
+  }
+
+  @Test func theDefaultTabHasTheLowestOrderNumberOfAllGroups() {
+    var tabs = EntitySettingTab.kubernetesCluster
+    #expect(EntitySettingTabSelection.defaultTab(of: tabs) == "general")
+    tabs.append(
+      EntitySettingTab(
+        id: "ext", title: "Ext", group: "Extensions", orderNumber: -1, apiVersions: [], kind: "K",
+        view: { _ in AnyView(EmptyView()) }))
+    #expect(EntitySettingTabSelection.defaultTab(of: tabs) == "ext")
+  }
+
+  @Test func theProviderShowsOnlyTheSettingsRoute() {
+    let store = ClusterSettingsStore()
+    let actions = ClusterSettingsActions(
+      store: store, environment: .stub(), notifications: NotificationStore())
+    let provider = ClusterSettingsPageProvider(store: store, actions: actions)
+    let model = ShellModel()
+    #expect(provider.content(for: .entitySettings(entityId: "a"), model: model) != nil)
+    #expect(provider.content(for: .welcome, model: model) == nil)
   }
 }

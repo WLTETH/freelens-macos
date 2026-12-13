@@ -15,7 +15,7 @@ public struct EntitySettingsView: View {
   let actions: ClusterSettingsActions
   let store: ClusterSettingsStore
 
-  @State private var selectedTab: String?
+  @State private var selection = EntitySettingTabSelection()
 
   public init(
     model: ShellModel, entityId: String, tabs: [EntitySettingTab], actions: ClusterSettingsActions,
@@ -32,11 +32,12 @@ public struct EntitySettingsView: View {
     if let entity = model.entities[entityId] {
       let applicable = tabs.filter { $0.applies(to: entity) }
       let groups = EntitySettingGroup.groups(of: applicable)
-      let first = groups.first?.tabs.first?.id
-      let current = applicable.first { $0.id == (selectedTab ?? first) }
+      let first = EntitySettingTabSelection.defaultTab(of: applicable)
+      let chosen = selection.tab(for: entityId) ?? first
+      let current = applicable.first { $0.id == chosen }
 
       HStack(spacing: 0) {
-        navigation(entity: entity, groups: groups, first: first)
+        navigation(entity: entity, groups: groups, chosen: chosen)
           .frame(width: 220)
         Divider()
         detail(entity: entity, tab: current)
@@ -50,14 +51,17 @@ public struct EntitySettingsView: View {
       }
       .navigationTitle("\(entity.name) Settings")
       .task(id: model.connectionGeneration) {
-        guard let messaging = model.messaging else { return }
+        guard let messaging = model.messaging else {
+          store.disconnect()
+          return
+        }
         await store.connect(to: messaging)
       }
     }
   }
 
-  private func navigation(entity: CatalogEntitySummary, groups: [EntitySettingGroup], first: String?) -> some View {
-    List(selection: Binding(get: { selectedTab ?? first }, set: { selectedTab = $0 })) {
+  private func navigation(entity: CatalogEntitySummary, groups: [EntitySettingGroup], chosen: String?) -> some View {
+    List(selection: Binding(get: { chosen }, set: { selection = EntitySettingTabSelection(entityId: entityId, tab: $0) })) {
       HStack(spacing: 10) {
         EntityAvatar(
           title: entity.name, shortName: entity.displayShortName, colorSeed: "\(entity.name)-\(entity.source ?? "")",
