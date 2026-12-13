@@ -7,9 +7,10 @@ import AppKit
 import SwiftUI
 
 /// The application menu of the Electron app as SwiftUI commands. The app menu, File, View and
-/// Help take the items of the sidecar; the system keeps the actions of the Electron roles (Edit,
-/// Hide, Services, Full Screen), which are the same on macOS. Close Window has the shortcut of
-/// the Electron menu. The hidden shortcuts of the menu run through `HiddenShortcutMonitor`.
+/// Help take the items of the sidecar. File has the items of the Electron File menu from launch,
+/// because SwiftUI drops a menu that starts empty and does not add it again when items arrive.
+/// The system keeps the actions of the Electron roles (Edit, Hide, Services, Full Screen), which
+/// are the same on macOS. Close Window has the shortcut of the Electron menu. The hidden shortcuts of the menu run through `HiddenShortcutMonitor`.
 ///
 /// Each item asks the sidecar to run its action, as the Electron menu does, except those the
 /// model runs locally.
@@ -43,7 +44,7 @@ public enum MenuSlot: Sendable {
     case .appInfo: Self.mac(model, ids: ["about"])
     case .appExtras: Self.mac(model, excluding: ["about", "quit"])
     case .appTermination: Self.mac(model, ids: ["quit"])
-    case .file: ApplicationMenuLayout.shown(model.items(inMenu: "file"))
+    case .file: ApplicationMenuLayout.shown(ApplicationMenuLayout.fileMenu(model.items(inMenu: "file")))
     case .edit: ApplicationMenuLayout.shown(model.items(inMenu: "edit"))
     case .view: ApplicationMenuLayout.shown(model.items(inMenu: "view"))
     case .help: ApplicationMenuLayout.shown(model.items(inMenu: "help"))
@@ -75,15 +76,15 @@ struct MenuSlotView: View {
   }
 }
 
-/// Close Window, which an Electron role runs.
+/// Close Window, which an Electron role runs. It is always there, as in the Electron menu on
+/// macOS, so that the File menu is never empty.
 struct CloseWindowItemView: View {
   let model: ApplicationMenuModel
 
   var body: some View {
-    if let close = ApplicationMenuLayout.closeItem(in: model.items(inMenu: "file")) {
-      Button(close.label) { NSApp.keyWindow?.performClose(nil) }
-        .acceleratorShortcut(close.shortcut)
-    }
+    let close = ApplicationMenuLayout.closeWindowItem(in: model.items(inMenu: "file"))
+    Button(close.label) { NSApp.keyWindow?.performClose(nil) }
+      .acceleratorShortcut(close.shortcut)
   }
 }
 

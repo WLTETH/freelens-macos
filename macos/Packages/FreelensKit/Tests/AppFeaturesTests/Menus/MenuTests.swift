@@ -287,12 +287,44 @@ final class MenuFakeMessaging: ShellMessaging {
     ]],
   ]
 
-  @Test func theFileMenuHasItsItemsOnceTheyArrive() {
+  /// SwiftUI drops a menu that is empty at launch and never adds it again, so File must have the
+  /// items of the Electron File menu before the sidecar sends any, and after it disconnects.
+  @Test func theFileMenuHasTheElectronItemsBeforeTheSidecarSendsAny() async {
     let model = ApplicationMenuModel()
-    #expect(MenuSlot.file.items(in: model).isEmpty)
-    model.apply(Self.payload)
-    #expect(MenuSlot.file.items(in: model).count == 1)
-    #expect(ApplicationMenuLayout.closeItem(in: model.items(inMenu: "file"))?.shortcut == "Shift+Cmd+W")
+    #expect(Self.ids(MenuSlot.file.items(in: model)) == ["add-cluster"])
+    let close = ApplicationMenuLayout.closeWindowItem(in: model.items(inMenu: "file"))
+    #expect(close.label == "Close Window")
+    #expect(close.shortcut == "Shift+Cmd+W")
+    guard case .action(_, _, let shortcut?, _) = MenuSlot.file.items(in: model).first else {
+      Issue.record("Add Cluster has no shortcut")
+      return
+    }
+    #expect(ElectronAccelerator(shortcut)?.modifiers == [.shift, .command])
+
+    let messaging = MenuFakeMessaging()
+    model.connect(to: messaging)
+    model.disconnect()
+    #expect(Self.ids(MenuSlot.file.items(in: model)) == ["add-cluster"])
+    #expect(ApplicationMenuLayout.closeWindowItem(in: model.items(inMenu: "file")).shortcut == "Shift+Cmd+W")
+  }
+
+  @Test func theFileMenuTakesTheItemsOfTheSidecar() {
+    let model = ApplicationMenuModel()
+    model.apply([
+      ["kind": "submenu", "id": "file", "label": "File", "children": [
+        ["kind": "action", "id": "add-cluster", "label": "Add Cluster", "shortcut": "CmdOrCtrl+Shift+A"],
+        ["kind": "action", "id": "extension-item", "label": "From an extension"],
+        ["kind": "os-action", "role": "close", "label": "Close", "shortcut": "Shift+Cmd+W"],
+      ]]
+    ])
+    #expect(Self.ids(MenuSlot.file.items(in: model)) == ["add-cluster", "extension-item"])
+    #expect(ApplicationMenuLayout.closeWindowItem(in: model.items(inMenu: "file")).label == "Close")
+  }
+
+  static func ids(_ items: [ApplicationMenuItem]) -> [String] {
+    items.compactMap { item in
+      if case .action(let id, _, _, _) = item { id } else { nil }
+    }
   }
 
   @Test func aSlotIsTrackedSoTheMenuShowsTheItemsThatArriveLater() async {

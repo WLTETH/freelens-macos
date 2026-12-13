@@ -77,6 +77,26 @@ public enum ApplicationMenuLayout {
     return result
   }
 
+  /// The File menu of the Electron app on macOS (`application-menu/main/menu-items/file`), which
+  /// the native menu shows until the sidecar sends its own. SwiftUI drops a menu whose items are
+  /// all empty at launch and does not add it again, so File must have items from the start.
+  public static let launchFileMenu: [ApplicationMenuItem] = [
+    .action(id: "add-cluster", label: "Add Cluster", shortcut: "CmdOrCtrl+Shift+A", hidden: false),
+    .separator,
+    .osAction(role: "close", label: "Close Window", shortcut: "Shift+Cmd+W", hidden: false),
+  ]
+
+  /// The items of the File menu: those of the sidecar, or those of the Electron menu while the
+  /// sidecar has sent none (before it connects, and after it disconnects).
+  public static func fileMenu(_ items: [ApplicationMenuItem]) -> [ApplicationMenuItem] {
+    items.isEmpty ? launchFileMenu : items
+  }
+
+  /// The Close Window item of a File menu, or the one of the Electron menu when it has none.
+  public static func closeWindowItem(in items: [ApplicationMenuItem]) -> (label: String, shortcut: String?) {
+    closeItem(in: fileMenu(items)) ?? ("Close Window", "Shift+Cmd+W")
+  }
+
   /// The Close Window item of the menu, which an Electron role runs, with its label and shortcut.
   public static func closeItem(in items: [ApplicationMenuItem]) -> (label: String, shortcut: String?)? {
     for case .osAction("close", let label, let shortcut, false) in items {
