@@ -250,7 +250,7 @@ func makeEntity(
     contexts: [String], current: String, context: String = "a", isLocal: Bool = false
   ) -> DeleteClusterDialogState {
     DeleteClusterDialogState(
-      clusterId: "id", clusterName: "minikube", kubeConfigPath: "/Users/me/.kube/config", contextName: context,
+      clusterId: "id", kubeConfigPath: "/Users/me/.kube/config", contextName: context,
       currentContext: current, contexts: contexts, isInLocalKubeconfig: isLocal, showContextSwitch: current == context)
   }
 
@@ -271,12 +271,13 @@ func makeEntity(
     #expect(!state(contexts: ["a", "b"], current: "b").isDeleteDisabled)
   }
 
-  @Test func namesTheKubeconfig() {
+  /// The message names the context, as `cluster.getMeta().name` does, not the name the catalog shows.
+  @Test func namesTheContextAndTheKubeconfig() {
     #expect(
-      String(state(contexts: ["a"], current: "a").message.characters)
+      String(state(contexts: ["minikube"], current: "minikube", context: "minikube").message.characters)
         == "Delete the minikube context from /Users/me/.kube/config?")
     #expect(
-      String(state(contexts: ["a"], current: "a", isLocal: true).message.characters)
+      String(state(contexts: ["a"], current: "a", context: "minikube", isLocal: true).message.characters)
         == "Delete the minikube context from Freelens's internal kubeconfig?")
   }
 }

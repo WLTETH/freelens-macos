@@ -10,7 +10,6 @@ import SwiftUI
 /// What the dialog that removes a cluster knows, as `DeleteClusterDialogState`.
 struct DeleteClusterDialogState: Identifiable {
   var clusterId: String
-  var clusterName: String
   var kubeConfigPath: String
   var contextName: String
   /// The current context of the kubeconfig of the cluster.
@@ -60,8 +59,9 @@ struct DeleteClusterDialogState: Identifiable {
 
   var message: AttributedString {
     var builder = MessageBuilder()
+    // The context names the cluster here, as `cluster.getMeta().name` does in Electron.
     builder.plain("Delete the ")
-    builder.bold(clusterName)
+    builder.bold(contextName)
     if isInLocalKubeconfig {
       builder.plain(" context from Freelens's internal kubeconfig?")
     } else {
@@ -92,7 +92,7 @@ extension CatalogFeature {
       let currentContext = config["currentContext"]?.stringValue ?? ""
       let directory = userData.map { ($0 as NSString).appendingPathComponent("kubeconfigs") }
       deleteCluster = DeleteClusterDialogState(
-        clusterId: clusterId, clusterName: cluster["name"]?.stringValue ?? shell.entities[clusterId]?.name ?? "",
+        clusterId: clusterId,
         kubeConfigPath: path, contextName: contextName, currentContext: currentContext,
         contexts: (config["contexts"]?.arrayValue ?? []).compactMap { $0["name"]?.stringValue },
         isInLocalKubeconfig: directory.map(path.hasPrefix) ?? false,
