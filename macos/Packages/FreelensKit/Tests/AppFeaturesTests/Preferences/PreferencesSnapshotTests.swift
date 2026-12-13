@@ -11,10 +11,18 @@ import Testing
 
 @testable import AppFeatures
 
-/// Renders each tab of the preferences in light, dark and increased-contrast appearances. Each
-/// render must produce an image. With `FREELENS_SNAPSHOT_DIR` set, the images are also written
-/// there as PNG files, for review.
-@MainActor @Suite struct PreferencesSnapshotTests {
+/// Where the snapshot test writes its images, from `FREELENS_SNAPSHOT_DIR`.
+private let snapshotDirectory = ProcessInfo.processInfo.environment["FREELENS_SNAPSHOT_DIR"].map {
+  URL(filePath: $0, directoryHint: .isDirectory)
+}
+
+/// Renders each tab of the preferences in light, dark and increased-contrast appearances, and
+/// writes the images to `FREELENS_SNAPSHOT_DIR` as PNG files, for review. The renders hold the
+/// main actor for tens of seconds, which makes the time limits of other main-actor tests run out,
+/// so the suite runs only when that directory is set.
+@MainActor
+@Suite(.enabled(if: snapshotDirectory != nil, "Set FREELENS_SNAPSHOT_DIR to render the preferences"))
+struct PreferencesSnapshotTests {
   enum Mode: String, CaseIterable {
     case light, dark
     case increasedContrast = "increased-contrast"
@@ -44,15 +52,13 @@ import Testing
     let model = PreferencesModel(defaults: testDefaults)
     await model.connect(to: messaging)
 
-    let directory = ProcessInfo.processInfo.environment["FREELENS_SNAPSHOT_DIR"].map { URL(filePath: $0) }
+    let directory = try #require(snapshotDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     for tab in Self.tabs {
       model.selectedTab = tab
       let image = try await render(PreferencesView(model: model), mode: mode)
       #expect(image.count > 0, "\(tab.rawValue) rendered no image in \(mode.rawValue)")
-      if let directory {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try image.write(to: directory.appending(path: "preferences-\(tab.rawValue)-\(mode.rawValue).png"))
-      }
+      try image.write(to: directory.appending(path: "preferences-\(tab.rawValue)-\(mode.rawValue).png"))
     }
   }
 
