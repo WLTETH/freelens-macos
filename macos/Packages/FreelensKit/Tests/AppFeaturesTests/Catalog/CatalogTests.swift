@@ -281,3 +281,45 @@ func makeEntity(
         == "Delete the minikube context from Freelens's internal kubeconfig?")
   }
 }
+
+@MainActor
+@Suite struct DeleteClusterFlowTests {
+  let messaging = FakeMessaging()
+  let shell = ShellModel(sidebarStorage: SidebarStorage(defaults: UserDefaults(suiteName: UUID().uuidString)!))
+
+  /// Remove on a cluster whose context is the current one: the dialog asks for a new current
+  /// context, then main marks the cluster, edits the kubeconfig, deletes the cluster and clears
+  /// the mark, in that order.
+  @Test func deletesTheContextOfACluster() async throws {
+    let feature = CatalogFeature(shell: shell, defaults: UserDefaults(suiteName: UUID().uuidString)!)
+    messaging.answer(
+      "get-cluster-by-id c1",
+      with: ["name": "Development", "kubeConfigPath": "/Users/me/.kube/config", "contextName": "kind"])
+    messaging.answer(
+      "cluster-kubeconfig-contexts c1", with: ["currentContext": "kind", "contexts": [["name": "kind"], ["name": "other"]]])
+    messaging.answer("app-paths ", with: ["userData": "/Users/me/Library/Application Support/Freelens"])
+    await shell.connect(to: messaging)
+
+    await feature.openDeleteClusterDialog(clusterId: "c1")
+    var state = try #require(feature.deleteCluster)
+    #expect(String(state.message.characters) == "Delete the kind context from /Users/me/.kube/config?")
+    #expect(state.warning == .currentContext)
+    #expect(state.isDeleteDisabled)
+    #expect(state.otherContexts == ["other"])
+    state.newCurrentContext = "other"
+    feature.deleteCluster = state
+
+    let before = messaging.requests.count
+    await feature.deleteClusterConfirmed(state)
+    let flow = messaging.requests.dropFirst(before).filter { !$0.channel.hasPrefix("core-persistent-storage") }
+    #expect(flow.map(\.channel) == [
+      "set-cluster-as-deleting", "remove-cluster-context-from-kubeconfig", "delete-cluster", "clear-cluster-as-deleting",
+    ])
+    #expect(
+      flow.dropFirst().first?.payload == [
+        "clusterId": "c1", "kubeConfigPath": "/Users/me/.kube/config", "newCurrentContext": "other",
+      ])
+    #expect(feature.deleteCluster == nil)
+    shell.disconnect()
+  }
+}
