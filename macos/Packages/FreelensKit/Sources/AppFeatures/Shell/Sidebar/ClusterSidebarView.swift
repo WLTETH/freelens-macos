@@ -29,26 +29,31 @@ public struct SidebarFavorites {
 ///
 /// A click on an item with children opens or closes them; the app keeps which items are open, per
 /// cluster. A click on another item opens its page. The selection only shows the active page:
-/// the arrow keys move it without opening anything, and Return opens the selected item, as Tab
-/// and Return do on the links of the Electron sidebar. Top-level items can be dragged to change
-/// their order.
+/// the deepest active item that is in view, so that a closed group with the active page inside it
+/// shows as selected, as in the Electron app. A click on a group does not keep it selected. The
+/// arrow keys move the selection without opening anything, and Return opens the selected item, as
+/// Tab and Return do on the links of the Electron sidebar. Top-level items can be dragged to
+/// change their order.
 struct ClusterSidebarView: View {
   let model: ShellModel
   let clusterId: String
+  /// The items of the cluster that the app provides, before the ones that features and extensions
+  /// add to `ShellModel.clusterSidebarItems`.
+  var builtInItems: [SidebarItemRegistration] = []
   @State private var selection: String?
   @State private var dropTarget: String?
 
   var body: some View {
-    let allNodes = SidebarTree.build(model.clusterSidebarItems)
+    let allNodes = SidebarTree.build(builtInItems + model.clusterSidebarItems)
     let nodes = allNodes.filter(\.isShownInTree)
-    let active = Self.activeLeaf(in: nodes)
+    let active = Self.activeLeaf(in: nodes) { model.sidebarStorage.isExpanded($0, in: clusterId) }
     VStack(spacing: 0) {
       SidebarClusterHeader(model: model, entity: model.entities[clusterId])
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
       List(selection: $selection) {
         ForEach(nodes) { node in
-          SidebarNodeView(model: model, scope: clusterId, node: node)
+          SidebarNodeView(model: model, scope: clusterId, node: node, resetSelection: { selection = active })
             .modifier(
               TopLevelReorder(
                 node: node, keys: allNodes.map(\.orderKey), model: model, dropTarget: $dropTarget))
@@ -76,11 +81,13 @@ struct ClusterSidebarView: View {
     }
   }
 
-  /// The deepest active item that the tree shows.
-  static func activeLeaf(in nodes: [SidebarNode]) -> String? {
+  /// The deepest active item that is in view: a group that is closed stands for the active item
+  /// inside it. Every group counts as open unless `isExpanded` says otherwise.
+  static func activeLeaf(in nodes: [SidebarNode], isExpanded: (String) -> Bool = { _ in true }) -> String? {
     for node in nodes where node.isShownInTree && node.isActive {
       let shown = node.children.filter(\.isShownInTree)
-      return activeLeaf(in: shown) ?? node.id
+      guard !shown.isEmpty, isExpanded(node.id) else { return node.id }
+      return activeLeaf(in: shown, isExpanded: isExpanded) ?? node.id
     }
     return nil
   }
@@ -99,16 +106,24 @@ struct SidebarNodeView: View {
   let model: ShellModel
   let scope: String
   let node: SidebarNode
+  /// Puts the selection back on the active page. A click selects the row it lands on, and a group
+  /// is not a page.
+  let resetSelection: () -> Void
 
   var body: some View {
     if node.isExpandable {
       DisclosureGroup(isExpanded: expanded) {
         ForEach(node.children.filter(\.isShownInTree)) { child in
-          SidebarNodeView(model: model, scope: scope, node: child)
+          SidebarNodeView(model: model, scope: scope, node: child, resetSelection: resetSelection)
         }
       } label: {
         SidebarRow(node: node, favorites: nil)
-          .simultaneousGesture(TapGesture().onEnded { expanded.wrappedValue.toggle() })
+          .simultaneousGesture(
+            TapGesture().onEnded {
+              expanded.wrappedValue.toggle()
+              // After the list has set its selection for the click.
+              Task { @MainActor in resetSelection() }
+            })
           .accessibilityAction { expanded.wrappedValue.toggle() }
           .tag(node.id)
       }

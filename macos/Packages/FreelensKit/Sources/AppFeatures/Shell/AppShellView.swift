@@ -26,7 +26,7 @@ public enum ShellSidebarWidth {
 public struct AppShellView: View {
   let model: ShellModel
   @State private var sidebarEdge = SplitViewEdge(side: .trailing)
-  @State private var sidebarWidthRestored = false
+  @State private var widthRestore = SidebarWidthRestore()
   @State private var showsHiddenHotbar = false
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -59,14 +59,14 @@ public struct AppShellView: View {
           pageSidebar
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { width in
-              if sidebarWidthRestored, let kept = ShellSidebarWidth.kept(width) {
+              if widthRestore.mayRecord(for: scope), let kept = ShellSidebarWidth.kept(width) {
                 model.sidebarStorage.setWidth(kept, for: scope)
               }
             }
             // Each cluster has a sidebar of its own, as each cluster frame has its own storage.
             .id(scope)
-            .onAppear { restoreSidebarWidth(fixedWidth + sidebarWidth) }
-            .onDisappear { sidebarWidthRestored = false }
+            .onAppear { restoreSidebarWidth(fixedWidth + sidebarWidth, scope: scope) }
+            .onDisappear { widthRestore.end(scope: scope) }
         }
       }
       .background { SplitViewProbe(edge: sidebarEdge) }
@@ -109,6 +109,10 @@ public struct AppShellView: View {
     }
     .onChange(of: model.hotbarAutoHide) {
       showsHiddenHotbar = false
+    }
+    // The column keeps the width of the previous sidebar until the new one is restored.
+    .onChange(of: scope) {
+      widthRestore.switchScope(to: scope)
     }
   }
 
@@ -185,11 +189,12 @@ public struct AppShellView: View {
     }
   }
 
-  private func restoreSidebarWidth(_ columnWidth: Double) {
+  private func restoreSidebarWidth(_ columnWidth: Double, scope: String) {
+    widthRestore.begin(scope: scope)
     Task { @MainActor in
       sidebarEdge.setWidth(columnWidth)
       await Task.yield()
-      sidebarWidthRestored = true
+      widthRestore.finish(scope: scope, current: SidebarStorage.scope(for: model.navigator.current))
     }
   }
 

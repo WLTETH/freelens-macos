@@ -17,7 +17,15 @@ final class FakeMessaging: ShellMessaging {
     var answers: [String: JSONValue] = [:]
     var sent: [(channel: String, payload: JSONValue)] = []
     var streams: [String: AsyncThrowingStream<JSONValue, Error>.Continuation] = [:]
+    var counts: [String: StreamCount] = [:]
     var beforeAnswer: (@Sendable () -> Void)?
+  }
+
+  /// How many messages were pushed into a stream, and how many times its reader asked for the
+  /// next one. A reader that asks again has finished the message it had.
+  struct StreamCount {
+    var pushed = 0
+    var pulls = 0
   }
 
   let state = Mutex(State())
@@ -27,7 +35,16 @@ final class FakeMessaging: ShellMessaging {
   }
 
   func push(_ payload: JSONValue, on channel: String) {
-    _ = state.withLock { $0.streams[channel] }?.yield(payload)
+    let continuation = state.withLock { state in
+      state.counts[channel, default: StreamCount()].pushed += 1
+      return state.streams[channel]
+    }
+    _ = continuation?.yield(payload)
+  }
+
+  /// Whether the readers have taken every pushed message and are waiting for the next one.
+  var hasDeliveredEverything: Bool {
+    state.withLock { $0.counts.values.allSatisfy { $0.pushed == 0 || $0.pulls > $0.pushed } }
   }
 
   var sent: [(channel: String, payload: JSONValue)] {
@@ -38,8 +55,13 @@ final class FakeMessaging: ShellMessaging {
     let (before, answer) = state.withLock { ($0.beforeAnswer, $0.answers["\(channel) \(payload.stringValue ?? "")"]) }
     if let before {
       before()
-      // Let the messages pushed before the answer arrive first.
-      try? await Task.sleep(for: .milliseconds(100))
+      // Let the messages pushed before the answer arrive first: wait until each reader has taken
+      // what was pushed and asked for more. A reader that never started would wait forever, so the
+      // wait ends after five seconds.
+      let deadline = ContinuousClock.now + .seconds(5)
+      while !hasDeliveredEverything, ContinuousClock.now < deadline {
+        await Task.yield()
+      }
     }
     return answer ?? ["callWasSuccessful": false, "error": "no answer"]
   }
@@ -49,10 +71,28 @@ final class FakeMessaging: ShellMessaging {
   }
 
   func messages(on channel: String) async throws -> AsyncThrowingStream<JSONValue, Error> {
-    let (stream, continuation) = AsyncThrowingStream<JSONValue, Error>.makeStream()
-    state.withLock { $0.streams[channel] = continuation }
-    return stream
+    let (inner, continuation) = AsyncThrowingStream<JSONValue, Error>.makeStream()
+    state.withLock {
+      $0.streams[channel] = continuation
+      $0.counts[channel] = StreamCount()
+    }
+    let reader = Reader(inner.makeAsyncIterator())
+    return AsyncThrowingStream {
+      // Counted when the reader asks, before it waits: a reader that asks again is done with the
+      // message it had before.
+      self.state.withLock { $0.counts[channel, default: StreamCount()].pulls += 1 }
+      return try await reader.next()
+    }
   }
+}
+
+/// The iterator of a stream, which one reader uses.
+private final class Reader: @unchecked Sendable {
+  private var iterator: AsyncThrowingStream<JSONValue, Error>.AsyncIterator
+
+  init(_ iterator: AsyncThrowingStream<JSONValue, Error>.AsyncIterator) { self.iterator = iterator }
+
+  func next() async throws -> JSONValue? { try await iterator.next() }
 }
 
 /// Waits up to two seconds for `condition`.
