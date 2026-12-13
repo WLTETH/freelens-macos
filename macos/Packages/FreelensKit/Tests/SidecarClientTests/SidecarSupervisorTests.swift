@@ -249,6 +249,20 @@ import Testing
     #expect(!SidecarSupervisor.isAlreadyRunning(.timeout))
   }
 
+  @Test func stopsAfterGivingUp() async throws {
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar("exit 2"), client: Self.client, restartPolicy: RestartPolicy(maxRestarts: 0),
+      connector: Connector().connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor) { state in
+      if case .failed = state { true } else { false }
+    }
+
+    await supervisor.stop()
+    #expect(Self.label(await supervisor.state) == "stopped")
+  }
+
   @Test func repliesToTheQuitOnlyAfterTheSidecarExited() async throws {
     let connector = Connector()
     let supervisor = SidecarSupervisor(

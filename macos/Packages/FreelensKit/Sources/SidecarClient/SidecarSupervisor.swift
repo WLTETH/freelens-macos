@@ -128,9 +128,13 @@ public actor SidecarSupervisor {
     runTask = Task { await self.run() }
   }
 
-  /// Closes the channel, stops the sidecar and waits until it exited.
+  /// Closes the channel, stops the sidecar and waits until it exited. After `failed`, when
+  /// nothing runs, only moves to `stopped`.
   public func stop() async {
-    guard let runTask else { return }
+    guard let runTask else {
+      if case .failed = state { set(.stopped) }
+      return
+    }
     stopping = true
     runTask.cancel()
     await connection?.channel.close()
