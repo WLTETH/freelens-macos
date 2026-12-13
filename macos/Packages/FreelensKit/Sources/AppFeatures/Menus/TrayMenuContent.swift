@@ -21,8 +21,12 @@ public struct FreelensMenuBarExtra: Scene {
   }
 
   public var body: some Scene {
-    MenuBarExtra("Freelens", systemImage: "helm", isInserted: $isInserted) {
+    MenuBarExtra(isInserted: $isInserted) {
       TrayMenuContent(model: model, windowID: windowID)
+    } label: {
+      // The Lens logo of the tray icon of the Electron app, as a template image: the menu bar
+      // colors it for light, dark and a tinted menu bar.
+      Image("TrayIcon").renderingMode(.template).resizable().scaledToFit().frame(width: 16, height: 16)
     }
   }
 }
