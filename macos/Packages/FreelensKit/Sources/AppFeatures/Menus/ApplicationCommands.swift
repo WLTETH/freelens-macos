@@ -21,42 +21,68 @@ public struct ApplicationCommands: Commands {
   }
 
   public var body: some Commands {
-    CommandGroup(replacing: .appInfo) {
-      ApplicationMenuItemsView(model: model, items: macItems(ids: ["about"]))
-    }
-    CommandGroup(after: .appSettings) {
-      ApplicationMenuItemsView(model: model, items: macItems(excluding: ["about", "quit"]))
-    }
-    CommandGroup(replacing: .appTermination) {
-      ApplicationMenuItemsView(model: model, items: macItems(ids: ["quit"]))
-    }
-    CommandGroup(replacing: .newItem) {
-      ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "file")))
-    }
-    CommandGroup(replacing: .saveItem) {
-      if let close = ApplicationMenuLayout.closeItem(in: model.items(inMenu: "file")) {
-        Button(close.label) { NSApp.keyWindow?.performClose(nil) }
-          .acceleratorShortcut(close.shortcut)
-      }
-    }
-    CommandGroup(after: .pasteboard) {
-      ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "edit")))
-    }
-    CommandGroup(before: .toolbar) {
-      ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "view")))
-    }
-    CommandGroup(replacing: .help) {
-      ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "help")))
+    CommandGroup(replacing: .appInfo) { MenuSlotView(model: model, slot: .appInfo) }
+    CommandGroup(after: .appSettings) { MenuSlotView(model: model, slot: .appExtras) }
+    CommandGroup(replacing: .appTermination) { MenuSlotView(model: model, slot: .appTermination) }
+    CommandGroup(replacing: .newItem) { MenuSlotView(model: model, slot: .file) }
+    CommandGroup(replacing: .saveItem) { CloseWindowItemView(model: model) }
+    CommandGroup(after: .pasteboard) { MenuSlotView(model: model, slot: .edit) }
+    CommandGroup(before: .toolbar) { MenuSlotView(model: model, slot: .view) }
+    CommandGroup(replacing: .help) { MenuSlotView(model: model, slot: .help) }
+  }
+}
+
+/// A place in the system menus that takes items of the sidecar.
+public enum MenuSlot: Sendable {
+  case appInfo, appExtras, appTermination, file, edit, view, help
+
+  /// The items of the slot in the menu of the sidecar.
+  @MainActor
+  public func items(in model: ApplicationMenuModel) -> [ApplicationMenuItem] {
+    switch self {
+    case .appInfo: Self.mac(model, ids: ["about"])
+    case .appExtras: Self.mac(model, excluding: ["about", "quit"])
+    case .appTermination: Self.mac(model, ids: ["quit"])
+    case .file: ApplicationMenuLayout.shown(model.items(inMenu: "file"))
+    case .edit: ApplicationMenuLayout.shown(model.items(inMenu: "edit"))
+    case .view: ApplicationMenuLayout.shown(model.items(inMenu: "view"))
+    case .help: ApplicationMenuLayout.shown(model.items(inMenu: "help"))
     }
   }
 
-  private func macItems(ids: Set<String>? = nil, excluding: Set<String> = []) -> [ApplicationMenuItem] {
+  @MainActor
+  private static func mac(
+    _ model: ApplicationMenuModel, ids: Set<String>? = nil, excluding: Set<String> = []
+  ) -> [ApplicationMenuItem] {
     ApplicationMenuLayout.shown(model.items(inMenu: "mac")).filter { item in
       switch item {
       case .action(let id, _, _, _), .submenu(let id, _, _, _):
         (ids?.contains(id) ?? true) && !excluding.contains(id)
       default: false
       }
+    }
+  }
+}
+
+/// The items of a slot. The view reads the model in its own body, so that it shows the items again
+/// when they arrive or change: a `Commands` body is not tracked for changes.
+struct MenuSlotView: View {
+  let model: ApplicationMenuModel
+  let slot: MenuSlot
+
+  var body: some View {
+    ApplicationMenuItemsView(model: model, items: slot.items(in: model))
+  }
+}
+
+/// Close Window, which an Electron role runs.
+struct CloseWindowItemView: View {
+  let model: ApplicationMenuModel
+
+  var body: some View {
+    if let close = ApplicationMenuLayout.closeItem(in: model.items(inMenu: "file")) {
+      Button(close.label) { NSApp.keyWindow?.performClose(nil) }
+        .acceleratorShortcut(close.shortcut)
     }
   }
 }
