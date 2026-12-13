@@ -88,6 +88,9 @@ public actor CoreStoreSync {
   public func send(_ model: JSONValue) async throws {
     guard isLoaded, model != lastReceived, model != lastSent else { return }
     lastSent = model
+    // Main holds the state sent now, so the state it sent before no longer counts: a change that
+    // goes back to it still has to reach main.
+    lastReceived = nil
     try await messaging.send(message: ShellChannels.coreStoreToMain(configName), payload: model)
   }
 
