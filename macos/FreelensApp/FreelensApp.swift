@@ -63,6 +63,8 @@ final class AppShell {
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
     model.pageProviders.append(PreferencesPageProvider(preferences: preferences))
     preferences.onOpenAtLoginChange = { LoginItem.set($0) }
+    // The sidecar takes the focus to show its file dialogs in front; take it back when they close.
+    preferences.onDialogClosed = { NSApp.activate() }
     cluster.install()
     let catalog = CatalogFeature(shell: model)
     features = [

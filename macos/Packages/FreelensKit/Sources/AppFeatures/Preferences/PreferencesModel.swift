@@ -41,6 +41,10 @@ public final class PreferencesModel {
   /// app registers itself as a login item there: the headless sidecar leaves it to the app.
   @ObservationIgnored public var onOpenAtLoginChange: (@MainActor (Bool) -> Void)?
 
+  /// Called when a request that can show a file dialog of main returns. The dialog takes the
+  /// focus from the app, so the native app takes it back there.
+  @ObservationIgnored public var onDialogClosed: (@MainActor () -> Void)?
+
   public let notifications: NotificationStore
   public let confirm: ConfirmPresenter
   public let defaults: PreferenceDefaults
@@ -211,14 +215,23 @@ public final class PreferencesModel {
   /// Imports a theme from a file main asks for, or from a URL.
   func importTheme(_ request: JSONValue) async throws -> ThemeImportResponse {
     guard let messaging else { throw PreferencesError.notConnected }
-    return ThemeImportResponse(try await messaging.request(PreferencesChannels.importTheme, payload: request))
+    return ThemeImportResponse(try await requestWithDialog(PreferencesChannels.importTheme, payload: request, on: messaging))
+  }
+
+  /// Sends a request whose handler in main can show a file dialog, and gives the focus back to the
+  /// app when it returns, however it returns.
+  private func requestWithDialog(
+    _ channel: String, payload: JSONValue, on messaging: any ShellMessaging
+  ) async throws -> JSONValue {
+    defer { onDialogClosed?() }
+    return try await messaging.request(channel, payload: payload)
   }
 
   /// Exports a theme to a file main asks for, and says how it went.
   func exportTheme(_ name: String) async {
     do {
       guard let messaging else { throw PreferencesError.notConnected }
-      let answer = try await messaging.request(PreferencesChannels.exportTheme, payload: .string(name))
+      let answer = try await requestWithDialog(PreferencesChannels.exportTheme, payload: .string(name), on: messaging)
       switch answer["status"]?.stringValue {
       case "exported":
         notifications.showSuccess("Exported the theme to \(answer["filePath"]?.stringValue ?? "")")

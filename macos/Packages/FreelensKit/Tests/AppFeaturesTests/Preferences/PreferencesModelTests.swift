@@ -156,6 +156,20 @@ import Testing
     #expect(model.helm.active.isEmpty)
   }
 
+  @Test func theAppTakesTheFocusBackAfterAThemeDialog() async {
+    let model = await connectedModel(store: ["preferences": [:]])
+    var closed = 0
+    model.onDialogClosed = { closed += 1 }
+
+    messaging.answer("export-theme ayu", with: ["status": "exported", "filePath": "/tmp/ayu.yaml"])
+    await model.exportTheme("ayu")
+    #expect(closed == 1)
+
+    // A request main does not answer still gives the focus back.
+    _ = try? await model.importTheme(["action": "browse"])
+    #expect(closed == 2)
+  }
+
   @Test func shellLookup() async {
     let model = await connectedModel(store: ["preferences": [:]])
     messaging.answer("look-up-terminal-shell fish", with: ["shell": "fish", "path": "/opt/fish"])

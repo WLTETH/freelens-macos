@@ -6,10 +6,14 @@
 
 import { getInjectable } from "@ogre-tools/injectable";
 import { dialog } from "electron";
+import isHeadlessSidecarInjectable from "../../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
+import focusApplicationInjectable from "./focus-application.injectable";
+import { focusBeforeDialogs } from "./focus-before-dialogs";
 
 const electronDialogInjectable = getInjectable({
   id: "electron-dialog",
-  instantiate: () => dialog,
+  instantiate: (di) =>
+    di.inject(isHeadlessSidecarInjectable) ? focusBeforeDialogs(dialog, di.inject(focusApplicationInjectable)) : dialog,
   causesSideEffects: true,
 });
 
