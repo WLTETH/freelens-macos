@@ -12,12 +12,27 @@ import SwiftUI
 
 @main
 struct FreelensApp: App {
-  @State private var shell = AppShell()
+  @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
   var body: some Scene {
     WindowGroup("Freelens") {
-      AppShellView(model: shell.model)
+      AppShellView(model: delegate.shell.model)
     }
+  }
+}
+
+/// Owns the shell for the life of the app, and stops the sidecar before the app quits.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  let shell = AppShell()
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard let supervisor = shell.supervisor else { return .terminateNow }
+    // Quit only once the sidecar, with its proxies and port forwards, has exited.
+    supervisor.stopBeforeQuit {
+      await MainActor.run { NSApp.reply(toApplicationShouldTerminate: true) }
+    }
+    return .terminateLater
   }
 }
 
@@ -28,6 +43,8 @@ struct FreelensApp: App {
 final class AppShell {
   let model = ShellModel()
   let cluster: ClusterFeature
+  /// The supervisor of the sidecar, or `nil` when the app bundle has no sidecar.
+  @ObservationIgnored let supervisor: SidecarSupervisor?
   @ObservationIgnored private var connection: Task<Void, Never>?
 
   init() {
@@ -35,16 +52,20 @@ final class AppShell {
     model.openURL = { NSWorkspace.shared.open($0) }
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
     cluster.install()
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    supervisor = SidecarLocation.launchConfiguration().map {
+      SidecarSupervisor(launch: $0, client: .init(name: "Freelens", version: version))
+    }
+    guard let supervisor else { return }
     connection = Task { [model, cluster] in
-      await Self.followSidecar(model: model, cluster: cluster)
+      await Self.followSidecar(supervisor, model: model, cluster: cluster)
     }
   }
 
   /// Starts the sidecar, and connects the shell and the cluster frames each time the sidecar is ready.
-  private static func followSidecar(model: ShellModel, cluster: ClusterFeature) async {
-    guard let launch = SidecarLocation.launchConfiguration() else { return }
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    let supervisor = SidecarSupervisor(launch: launch, client: .init(name: "Freelens", version: version))
+  private static func followSidecar(
+    _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature
+  ) async {
     let states = await supervisor.states()
     await supervisor.start()
     let events = AsyncStream<ShellConnectionEvent> { continuation in

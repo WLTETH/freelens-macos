@@ -140,6 +140,15 @@ public actor SidecarSupervisor {
     set(.stopped)
   }
 
+  /// For the quit of the app, which cannot wait: returns at once, stops the sidecar in a task of
+  /// its own, and calls `reply` once the sidecar exited.
+  public nonisolated func stopBeforeQuit(reply: @escaping @Sendable () async -> Void) {
+    Task {
+      await stop()
+      await reply()
+    }
+  }
+
   private func run() async {
     var attempt = 0
 

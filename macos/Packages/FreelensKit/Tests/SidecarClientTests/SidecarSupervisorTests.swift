@@ -249,6 +249,25 @@ import Testing
     #expect(!SidecarSupervisor.isAlreadyRunning(.timeout))
   }
 
+  @Test func repliesToTheQuitOnlyAfterTheSidecarExited() async throws {
+    let connector = Connector()
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(Self.runningSidecar), client: Self.client, connector: connector.connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor, until: Self.isRunningState)
+    let connection = try #require(await supervisor.currentConnection)
+
+    let (replies, continuation) = AsyncStream<Bool>.makeStream()
+    supervisor.stopBeforeQuit {
+      continuation.yield(!isRunning(connection.pid))
+    }
+
+    var iterator = replies.makeAsyncIterator()
+    #expect(await iterator.next() == true)
+    #expect(Self.label(await supervisor.state) == "stopped")
+  }
+
   @Test func restartsWhenTheConnectionIsRefused() async throws {
     let connector = Connector()
     connector.failure.withLock { $0 = .unauthorized }
