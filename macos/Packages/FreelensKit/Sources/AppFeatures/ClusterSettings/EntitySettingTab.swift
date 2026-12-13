@@ -99,6 +99,14 @@ struct EntitySettingTabSelection: Equatable {
     tabs.min { $0.orderNumber < $1.orderNumber }?.id
   }
 
+  /// The tab to show: the one the user chose for `entityId`, else the `requested` one if the entity
+  /// has it, else the first.
+  func resolve(for entityId: String, requested: String?, among tabs: [EntitySettingTab]) -> String? {
+    if let chosen = tab(for: entityId) { return chosen }
+    if let requested, tabs.contains(where: { $0.id == requested }) { return requested }
+    return Self.defaultTab(of: tabs)
+  }
+
   /// The chosen tab, when it was chosen for `entityId`.
   func tab(for entityId: String) -> String? {
     self.entityId == entityId ? tab : nil

@@ -11,6 +11,8 @@ import SwiftUI
 public struct EntitySettingsView: View {
   let model: ShellModel
   let entityId: String
+  /// The tab to open on, until the user chooses another.
+  let requestedTab: String?
   let tabs: [EntitySettingTab]
   let actions: ClusterSettingsActions
   let store: ClusterSettingsStore
@@ -18,11 +20,12 @@ public struct EntitySettingsView: View {
   @State private var selection = EntitySettingTabSelection()
 
   public init(
-    model: ShellModel, entityId: String, tabs: [EntitySettingTab], actions: ClusterSettingsActions,
+    model: ShellModel, entityId: String, tab: String? = nil, tabs: [EntitySettingTab], actions: ClusterSettingsActions,
     store: ClusterSettingsStore
   ) {
     self.model = model
     self.entityId = entityId
+    self.requestedTab = tab
     self.tabs = tabs
     self.actions = actions
     self.store = store
@@ -32,8 +35,7 @@ public struct EntitySettingsView: View {
     if let entity = model.entities[entityId] {
       let applicable = tabs.filter { $0.applies(to: entity) }
       let groups = EntitySettingGroup.groups(of: applicable)
-      let first = EntitySettingTabSelection.defaultTab(of: applicable)
-      let chosen = selection.tab(for: entityId) ?? first
+      let chosen = selection.resolve(for: entityId, requested: requestedTab, among: applicable)
       let current = applicable.first { $0.id == chosen }
 
       HStack(spacing: 0) {

@@ -132,6 +132,24 @@ import Testing
     #expect(EntitySettingTabSelection.defaultTab(of: tabs) == "ext")
   }
 
+  @Test func aRequestedTabOpensUnlessTheUserChoseOrTheEntityLacksIt() {
+    let tabs = EntitySettingTab.kubernetesCluster
+    let none = EntitySettingTabSelection()
+    #expect(none.resolve(for: "a", requested: "proxy", among: tabs) == "proxy")
+    #expect(none.resolve(for: "a", requested: "missing", among: tabs) == "general")
+    #expect(none.resolve(for: "a", requested: nil, among: tabs) == "general")
+    let chosen = EntitySettingTabSelection(entityId: "a", tab: "metrics")
+    #expect(chosen.resolve(for: "a", requested: "proxy", among: tabs) == "metrics")
+    #expect(chosen.resolve(for: "b", requested: "proxy", among: tabs) == "proxy")
+  }
+
+  @Test func theRouteCarriesATabThatItsPathDoesNot() {
+    let route = ShellRoute.entitySettings(entityId: "c1", tab: "proxy")
+    #expect(route.path == "/entity/c1/settings")
+    #expect(route != .entitySettings(entityId: "c1"))
+    #expect(ShellRoute(path: route.path) == .entitySettings(entityId: "c1"))
+  }
+
   @Test func theProviderShowsOnlyTheSettingsRoute() {
     let store = ClusterSettingsStore()
     let actions = ClusterSettingsActions(

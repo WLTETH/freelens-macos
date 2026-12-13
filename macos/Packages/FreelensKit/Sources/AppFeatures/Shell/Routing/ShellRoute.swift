@@ -18,7 +18,8 @@ public enum ShellRoute: Hashable, Sendable {
   case catalog(group: String? = nil, kind: String? = nil)
   case addCluster
   case cluster(id: String, page: String? = nil)
-  case entitySettings(entityId: String)
+  /// The settings of an entity. `tab` is the tab to open on, which the path does not carry.
+  case entitySettings(entityId: String, tab: String? = nil)
   case extensions(tab: String? = nil)
   case preferences(tab: String? = nil)
   case terminal
@@ -70,7 +71,7 @@ public enum ShellRoute: Hashable, Sendable {
     case .catalog(let group, let kind): Self.build("catalog", group, group == nil ? nil : kind)
     case .addCluster: "/add-cluster"
     case .cluster(let id, _): Self.build("cluster", id)
-    case .entitySettings(let entityId): Self.build("entity", entityId, "settings")
+    case .entitySettings(let entityId, _): Self.build("entity", entityId, "settings")
     case .extensions(let tab): Self.build("extensions", tab)
     case .preferences(let tab): Self.build("preferences", tab)
     case .terminal: "/terminal"

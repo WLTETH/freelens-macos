@@ -27,18 +27,21 @@ struct FreelensApp: App {
 @Observable
 final class AppShell {
   let model = ShellModel()
+  let cluster: ClusterFeature
   @ObservationIgnored private var connection: Task<Void, Never>?
 
   init() {
+    cluster = ClusterFeature(shell: model)
     model.openURL = { NSWorkspace.shared.open($0) }
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
-    connection = Task { [model] in
-      await Self.followSidecar(model: model)
+    cluster.install()
+    connection = Task { [model, cluster] in
+      await Self.followSidecar(model: model, cluster: cluster)
     }
   }
 
-  /// Starts the sidecar, and connects the shell each time the sidecar is ready.
-  private static func followSidecar(model: ShellModel) async {
+  /// Starts the sidecar, and connects the shell and the cluster frames each time the sidecar is ready.
+  private static func followSidecar(model: ShellModel, cluster: ClusterFeature) async {
     guard let launch = SidecarLocation.launchConfiguration() else { return }
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let supervisor = SidecarSupervisor(launch: launch, client: .init(name: "Freelens", version: version))
@@ -50,9 +53,11 @@ final class AppShell {
           switch state {
           case .running(let connection):
             await MainActor.run { model.proxy = connection.proxy }
+            await cluster.connect(messaging: connection.channel, proxy: connection.proxy)
             continuation.yield(.connected(connection.channel))
           case .waitingToRestart, .failed, .stopped:
             await MainActor.run { model.proxy = nil }
+            await cluster.disconnect()
             continuation.yield(.disconnected)
           case .idle, .starting: break
           }
