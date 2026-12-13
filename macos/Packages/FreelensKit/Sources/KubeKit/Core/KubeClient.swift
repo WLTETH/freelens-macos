@@ -4,6 +4,7 @@
  */
 
 import Foundation
+import Synchronization
 
 /// The objects of a list and the resource version of the list.
 public struct KubeList<T: KubeObject>: Sendable {
@@ -25,7 +26,7 @@ public enum KubePatchStrategy: String, Sendable {
   }
 }
 
-/// List, get, patch and watch of Kubernetes objects of one cluster. It mirrors
+/// List, get, create, update, patch, delete, scale and watch of Kubernetes objects of one cluster. It mirrors
 /// `KubeApi` of `packages/kube-api`.
 public struct KubeClient: Sendable {
   /// The number of items `list` asks for per request when the caller gives no `limit`.
@@ -34,6 +35,8 @@ public struct KubeClient: Sendable {
   public static let apiBase = "/api-kube"
 
   private let transport: any KubeTransport
+  /// The versions found for the resources of this cluster, shared by the copies of the client.
+  private let versions = ResolvedVersions()
   private let sleep: @Sendable (Duration) async throws -> Void
 
   public init(
@@ -108,6 +111,7 @@ public struct KubeClient: Sendable {
   public func list<T: KubeObject>(
     _ type: T.Type, resource: KubeResource, namespace: String = "", query: KubeQuery = KubeQuery()
   ) async throws -> KubeList<T> {
+    let resource = try await resolved(type, resource)
     let listPath = resource.collectionPath(namespace: namespace)
 
     if query.limit != nil || query.continue != nil {
@@ -179,6 +183,7 @@ public struct KubeClient: Sendable {
   public func get<T: KubeObject>(
     _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil
   ) async throws -> T {
+    let resource = try await resolved(type, resource)
     let objectPath = resource.objectPath(name: name, namespace: namespace)
     let response = try await transport.send(KubeRequest(path: path(objectPath, KubeQuery())))
     return try decodeObject(T.self, resource, "GET \(objectPath)", try checked(response))
@@ -188,12 +193,128 @@ public struct KubeClient: Sendable {
     _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil, body: Data,
     strategy: KubePatchStrategy = .json
   ) async throws -> T {
+    let resource = try await resolved(type, resource)
     let objectPath = resource.objectPath(name: name, namespace: namespace)
     let request = KubeRequest(
       method: "PATCH", path: path(objectPath, KubeQuery()), headers: ["Content-Type": strategy.contentType],
       body: body)
     let response = try await transport.send(request)
     return try decodeObject(T.self, resource, "PATCH \(objectPath)", try checked(response))
+  }
+
+  // MARK: Create, update, delete and scale
+
+  /// Creates an object, as `KubeApi.create`: posts `body`, a JSON object, with `kind`,
+  /// `apiVersion` and, when given, `metadata.name` and `metadata.namespace` set over it.
+  /// A namespaced kind without a `namespace` posts to `default`.
+  public func create<T: KubeObject>(
+    _ type: T.Type, resource: KubeResource, name: String? = nil, namespace: String? = nil, body: Data
+  ) async throws -> T {
+    let resource = try await resolved(type, resource)
+    let createPath = resource.createPath(namespace: namespace)
+    var overrides: [String: Any] = ["kind": resource.kind, "apiVersion": resource.apiVersionWithGroup]
+    var metadata: [String: Any] = [:]
+    if let name { metadata["name"] = name }
+    if let namespace { metadata["namespace"] = namespace }
+    if !metadata.isEmpty { overrides["metadata"] = metadata }
+
+    let request = KubeRequest(
+      method: "POST", path: path(createPath, KubeQuery()), headers: Self.jsonHeaders,
+      body: try Self.merged(body, with: overrides, "POST \(createPath)"))
+    let response = try await transport.send(request)
+    return try decodeObject(T.self, resource, "POST \(createPath)", try checked(response))
+  }
+
+  /// Replaces an object, as `KubeApi.update`: puts `body`, a JSON object, with
+  /// `metadata.name` and `metadata.namespace` set over it.
+  public func update<T: KubeObject>(
+    _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil, body: Data
+  ) async throws -> T {
+    let resource = try await resolved(type, resource)
+    let objectPath = resource.objectPath(name: name, namespace: namespace)
+    var metadata: [String: Any] = ["name": name]
+    if let namespace { metadata["namespace"] = namespace }
+
+    let request = KubeRequest(
+      method: "PUT", path: path(objectPath, KubeQuery()), headers: Self.jsonHeaders,
+      body: try Self.merged(body, with: ["metadata": metadata], "PUT \(objectPath)"))
+    let response = try await transport.send(request)
+    return try decodeObject(T.self, resource, "PUT \(objectPath)", try checked(response))
+  }
+
+  /// Deletes an object, as `KubeApi.delete`. The query always carries `propagationPolicy`; the
+  /// body is a `DeleteOptions` only when `deleteOptions` is given, and its own
+  /// `propagationPolicy` stays in the body. Returns the body of the answer, a `Status` or the object.
+  @discardableResult
+  public func delete<T: KubeObject>(
+    _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil,
+    propagationPolicy: KubePropagationPolicy = .background, deleteOptions: KubeDeleteOptions? = nil
+  ) async throws -> Data {
+    let resource = try await resolved(type, resource)
+    let objectPath = resource.objectPath(name: name, namespace: namespace)
+    let query = KubeQuery(propagationPolicy: propagationPolicy.rawValue)
+    let request = KubeRequest(
+      method: "DELETE", path: path(objectPath, query), headers: Self.jsonHeaders,
+      body: try deleteOptions.map { try JSONEncoder().encode($0) })
+    return try checked(try await transport.send(request))
+  }
+
+  /// The `/scale` sub-resource, as `getResourceScale`.
+  public func getScale<T: KubeObject>(
+    _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil
+  ) async throws -> KubeScale {
+    let resource = try await resolved(type, resource)
+    let scalePath = resource.objectPath(name: name, namespace: namespace) + "/scale"
+    let response = try await transport.send(KubeRequest(path: path(scalePath, KubeQuery())))
+    do {
+      return try JSONDecoder().decode(KubeScale.self, from: try checked(response))
+    } catch let error as DecodingError {
+      throw KubeError.invalidResponse("GET \(scalePath): \(error)")
+    }
+  }
+
+  /// `getReplicas` of the workload APIs: `status.replicas` of the scale.
+  public func replicas<T: KubeObject>(
+    _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil
+  ) async throws -> Int {
+    try await getScale(type, resource: resource, name: name, namespace: namespace).status?.replicas ?? 0
+  }
+
+  /// `scaleResource`: a merge patch of `spec.replicas` on the `/scale` sub-resource.
+  @discardableResult
+  public func scale<T: KubeObject>(
+    _ type: T.Type, resource: KubeResource, name: String, namespace: String? = nil, replicas: Int
+  ) async throws -> KubeScale {
+    let resource = try await resolved(type, resource)
+    let scalePath = resource.objectPath(name: name, namespace: namespace) + "/scale"
+    let body = try JSONEncoder().encode(["spec": ["replicas": replicas]])
+    let request = KubeRequest(
+      method: "PATCH", path: path(scalePath, KubeQuery()),
+      headers: ["Content-Type": KubePatchStrategy.merge.contentType], body: body)
+    let response = try await transport.send(request)
+    do {
+      return try JSONDecoder().decode(KubeScale.self, from: try checked(response))
+    } catch let error as DecodingError {
+      throw KubeError.invalidResponse("PATCH \(scalePath): \(error)")
+    }
+  }
+
+  private static let jsonHeaders = ["Content-Type": "application/json"]
+
+  /// `body` with `overrides` merged over it, as lodash `merge` does: objects merge key by key.
+  private static func merged(_ body: Data, with overrides: [String: Any], _ what: String) throws -> Data {
+    guard var object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else {
+      throw KubeError.invalidResponse("\(what): the body is not a JSON object")
+    }
+    for (key, value) in overrides {
+      if let source = value as? [String: Any], var target = object[key] as? [String: Any] {
+        target.merge(source) { _, new in new }
+        object[key] = target
+      } else {
+        object[key] = value
+      }
+    }
+    return try JSONSerialization.data(withJSONObject: object)
   }
 
   private func decodeObject<T: KubeObject>(_ type: T.Type, _ resource: KubeResource, _ what: String, _ data: Data)
@@ -217,6 +338,7 @@ public struct KubeClient: Sendable {
     _ type: T.Type, resource: KubeResource, namespace: String = "", resourceVersion: String?,
     timeoutSeconds: Int? = 600
   ) async throws -> AsyncThrowingStream<WatchEvent<T>, Error> {
+    let resource = try await resolved(type, resource)
     let query = KubeQuery(resourceVersion: resourceVersion, timeoutSeconds: timeoutSeconds, watch: true)
     let response = try await transport.stream(KubeRequest(path: path(resource.collectionPath(namespace: namespace), query)))
 
@@ -246,6 +368,119 @@ public struct KubeClient: Sendable {
     continuation.onTermination = { _ in task.cancel() }
 
     return events
+  }
+}
+
+// MARK: Version resolution
+
+/// The answer to a version discovery: which versions a group has.
+private struct VersionList: Decodable {
+  struct Version: Decodable, Equatable {
+    var groupVersion: String
+    var version: String
+  }
+
+  var preferredVersion: Version
+  var versions: [Version]
+}
+
+private struct ResourceList: Decodable {
+  struct Resource: Decodable { var name: String }
+  var resources: [Resource]
+}
+
+/// The resources found by `checkPreferredVersion`, per declared resource. As `KubeApi` keeps
+/// `apiVersionPreferred`, a found version stays for the life of the client.
+private final class ResolvedVersions: Sendable {
+  private let found = Mutex<[KubeResource: KubeResource]>([:])
+
+  subscript(resource: KubeResource) -> KubeResource? {
+    get { found.withLock { $0[resource] } }
+    set { found.withLock { $0[resource] = newValue } }
+  }
+}
+
+extension KubeClient {
+  /// The resource of `T` with the version the cluster serves: `checkPreferredVersion` of
+  /// `KubeApi`. A kind that does not check uses `resource` as it is.
+  fileprivate func resolved<T: KubeObject>(_ type: T.Type, _ resource: KubeResource) async throws -> KubeResource {
+    let options = T.versionOptions
+    if !options.checkPreferredVersion {
+      guard options.fallbackApiBases.isEmpty, options.allowedUsableVersions.isEmpty else {
+        throw KubeError.invalidResponse(
+          "checkPreferredVersion must be enabled if either fallbackApiBases or allowedUsableVersions are set in KubeApi")
+      }
+      return resource
+    }
+    if let known = versions[resource] { return known }
+
+    let found = try await latestApiPrefixGroup(resource, options)
+    versions[resource] = found
+    return found
+  }
+
+  /// `getLatestApiPrefixGroup`: the first of the resource's own base and the fallback bases, in
+  /// order, that has the resource, with the first version of its group (the preferred one, then
+  /// the others, limited to the allowed ones) that lists it.
+  private func latestApiPrefixGroup(_ resource: KubeResource, _ options: KubeVersionOptions) async throws -> KubeResource {
+    var bases: [String] = []
+    for base in [resource.apiBase] + options.fallbackApiBases where !bases.contains(base) { bases.append(base) }
+
+    for base in bases {
+      guard let parsed = Self.parseApiBase(base) else { continue }
+
+      do {
+        let list: VersionList = try await discover("\(parsed.apiPrefix)/\(parsed.group)")
+        let allowed = options.allowedUsableVersions[parsed.group]
+        let ordered = ([list.preferredVersion] + list.versions.filter { $0 != list.preferredVersion })
+          .filter { allowed?.contains($0.version) ?? true }
+
+        for version in ordered {
+          let found: ResourceList = try await discover("\(parsed.apiPrefix)/\(version.groupVersion)")
+          if found.resources.contains(where: { $0.name == parsed.resource }) {
+            return KubeResource(
+              group: parsed.group, version: version.version, plural: resource.plural, kind: resource.kind,
+              isNamespaced: resource.isNamespaced)
+          }
+        }
+      } catch where isAbortError(error) {
+        throw error
+      } catch {
+        // As the TypeScript: try the next base.
+      }
+    }
+
+    throw KubeError.invalidResponse("Can't find working API for the Kubernetes resource \(resource.plural)")
+  }
+
+  private func discover<D: Decodable>(_ discoveryPath: String) async throws -> D {
+    let response = try await transport.send(KubeRequest(path: Self.apiBase + discoveryPath))
+    return try JSONDecoder().decode(D.self, from: try checked(response))
+  }
+
+  /// `parseKubeApi` for what the versions need: the prefix, group and resource of a path such as
+  /// `/apis/extensions/v1beta1/ingresses`. A query is ignored.
+  static func parseApiBase(_ base: String) -> (apiPrefix: String, group: String, resource: String)? {
+    let pathOnly = base.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0]
+    guard pathOnly.hasPrefix("/") else { return nil }
+    var parts = pathOnly.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    guard !parts.contains(where: \.isEmpty) else { return nil }
+
+    let prefix = parts.removeFirst()
+    var group = ""
+    if prefix == "apis" {
+      guard parts.count >= 2 else { return nil }
+      group = parts.removeFirst()
+    } else if prefix != "api" {
+      return nil
+    }
+    guard !parts.isEmpty else { return nil }
+    parts.removeFirst()  // the version
+
+    // `namespaces/<namespace>/` in front of the resource, as the TypeScript patterns have it.
+    if parts.count >= 3, parts[0] == "namespaces" { parts.removeFirst(2) }
+    guard parts.count == 1 || parts.count == 2 else { return nil }
+    return ("/" + prefix, group, parts[0])
   }
 }
 

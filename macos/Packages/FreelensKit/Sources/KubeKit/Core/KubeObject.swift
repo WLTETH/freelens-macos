@@ -36,6 +36,10 @@ public protocol KubeObject: Codable, Sendable {
   /// set to `selfLink` when the object has none or an empty one. A model has to implement it:
   /// the default leaves the object as it is.
   func completing(kind: String?, apiVersion: String?, selfLink: String) -> Self
+
+  /// How the client finds the API version of the kind: `fixed` uses the version of the resource.
+  /// A model declares what its TypeScript `KubeApi` checks (`KubeModel` has the same requirement).
+  static var versionOptions: KubeVersionOptions { get }
 }
 
 extension KubeObject {
@@ -43,6 +47,7 @@ extension KubeObject {
   public var labels: [String: String] { [:] }
   public var ownerReferences: [KubeOwnerReference] { [] }
   public func completing(kind: String?, apiVersion: String?, selfLink: String) -> Self { self }
+  public static var versionOptions: KubeVersionOptions { .fixed }
 
   /// `getId()` of the TypeScript object: the uid, or else the self link.
   public var id: String { uid ?? selfLink ?? "" }
