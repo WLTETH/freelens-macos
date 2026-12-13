@@ -73,12 +73,19 @@ The sidecar ends with the native app:
   even when it was killed outright. It checks every second, and then quits
   itself, unless a quit is already in progress.
 
-When it stops, it sends SIGHUP to the shells of the terminal, and exits anyway
-4 seconds later if the quit has not finished by then, before the native app
-sends SIGKILL. The quit closes the control channel with 4500. node-pty starts
-each shell in a session of its own, so the shells are not in the process group
-that the native app signals; the sidecar stops them itself, when it quits and
-before it exits on an uncaught exception.
+When it stops, it sends SIGHUP to the shells of the terminal. The quit closes
+the control channel with 4500. node-pty starts each shell in a session of its
+own, so the shells are not in the process group that the native app signals;
+the sidecar stops them itself, when it quits and before it exits on an
+uncaught exception. If the quit has not finished 4 seconds later, before the
+native app sends SIGKILL, the sidecar sends SIGKILL to its own process group,
+which also ends the Kubernetes proxies and the port forwards.
+
+The checks above run on the main loop, and a blocked main loop stops them. A
+watchdog thread also checks the parent process every second, and sends SIGKILL
+to the process group 5 seconds after the parent process changed, if the
+sidecar still runs then. A sidecar that does not lead a process group, such as
+one started by hand, kills only itself.
 
 An uncaught exception writes one line to standard error synchronously and
 exits with code 1.
