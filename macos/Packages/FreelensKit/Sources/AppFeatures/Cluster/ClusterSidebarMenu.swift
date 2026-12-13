@@ -142,6 +142,9 @@ public enum ClusterSidebarMenu {
       "sidebar-item-runtime-classes", parent: ID.config, "Runtime Classes", order: 70, path: "/runtimeclasses",
       resources: [Resource("runtimeclasses", "node.k8s.io")]),
     Entry(
+      "sidebar-item-priority-classes", parent: ID.config, "Priority Classes", order: 70, path: "/priorityclasses",
+      resources: [Resource("priorityclasses", "scheduling.k8s.io")]),
+    Entry(
       "sidebar-item-leases", parent: ID.config, "Leases", order: 80, path: "/leases",
       resources: [Resource("leases", "coordination.k8s.io")]),
     Entry(

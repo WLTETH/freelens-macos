@@ -101,6 +101,26 @@ import Testing
     #expect(tree.map(\.registration.title).prefix(4) == ["Cluster", "Nodes", "Workloads", "Config"])
   }
 
+  @Test func priorityClassesAreInConfigAndNeedTheirResource() {
+    let entry = ClusterSidebarMenu.entries.first { $0.id == "sidebar-item-priority-classes" }
+    #expect(entry?.parentId == "sidebar-item-config")
+    #expect(entry?.title == "Priority Classes")
+    #expect(entry?.orderNumber == 70)
+    #expect(entry?.path == "/priorityclasses")
+
+    func shown(_ state: ClusterState) -> Bool {
+      let tree = SidebarTree.build(registrations(state: state))
+      let config = tree.first { $0.id == "sidebar-item-config" }
+      return config?.children.contains { $0.id == "sidebar-item-priority-classes" && $0.isShownInTree } ?? false
+    }
+    #expect(!shown(Self.state))
+    #expect(
+      shown(
+        ClusterState(
+          online: true, disconnected: false, accessible: true, ready: true,
+          resourcesToShow: ["scheduling.k8s.io/priorityclasses"])))
+  }
+
   @Test func theChildrenOfWorkloadsFollowTheirOrder() {
     let tree = SidebarTree.build(registrations())
     let workloads = tree.first { $0.id == "sidebar-item-workloads" }
