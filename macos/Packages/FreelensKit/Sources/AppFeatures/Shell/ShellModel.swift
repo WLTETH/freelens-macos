@@ -21,6 +21,13 @@ public final class ShellModel {
   /// The command palette and its shortcut.
   public let commandPalette = CommandPaletteModel()
 
+  /// The control channel while the sidecar is connected. Features ask main through it.
+  public private(set) var messaging: (any ShellMessaging)?
+  /// Counts each connect and disconnect, so that a feature reloads its state with the new connection.
+  public private(set) var connectionGeneration = 0
+  /// The proxy of the sidecar while it runs. The app sets it.
+  @ObservationIgnored public var proxy: ProxyClient?
+
   /// All hotbars. A change is sent to main once the hotbars are loaded.
   public private(set) var hotbarStore = HotbarStoreModel()
   /// The catalog entities by uid.
@@ -82,6 +89,8 @@ public final class ShellModel {
   /// Loads the hotbars, the preferences and the catalog from main, and follows their changes.
   public func connect(to messaging: any ShellMessaging) async {
     disconnect()
+    self.messaging = messaging
+    connectionGeneration += 1
 
     let hotbarSync = CoreStoreSync(configName: Self.hotbarStoreName, messaging: messaging) { [weak self] model in
       self?.applyHotbarStore(model)
@@ -127,6 +136,8 @@ public final class ShellModel {
   }
 
   public func disconnect() {
+    if messaging != nil { connectionGeneration += 1 }
+    messaging = nil
     catalogTask?.cancel()
     catalogTask = nil
     let syncs = [hotbarSync, userStoreSync].compactMap { $0 }

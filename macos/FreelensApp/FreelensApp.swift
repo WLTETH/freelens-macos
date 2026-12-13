@@ -31,6 +31,7 @@ final class AppShell {
 
   init() {
     model.openURL = { NSWorkspace.shared.open($0) }
+    model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
     connection = Task { [model] in
       await Self.followSidecar(model: model)
     }
@@ -47,8 +48,12 @@ final class AppShell {
       let task = Task {
         for await state in states {
           switch state {
-          case .running(let connection): continuation.yield(.connected(connection.channel))
-          case .waitingToRestart, .failed, .stopped: continuation.yield(.disconnected)
+          case .running(let connection):
+            await MainActor.run { model.proxy = connection.proxy }
+            continuation.yield(.connected(connection.channel))
+          case .waitingToRestart, .failed, .stopped:
+            await MainActor.run { model.proxy = nil }
+            continuation.yield(.disconnected)
           case .idle, .starting: break
           }
         }
