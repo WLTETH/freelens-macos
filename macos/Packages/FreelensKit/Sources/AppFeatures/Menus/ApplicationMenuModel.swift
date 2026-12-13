@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import AppKit
 import Observation
 import SidecarClient
 
@@ -19,9 +20,51 @@ public final class ApplicationMenuModel {
   /// Whether an item is enabled, by item id.
   @ObservationIgnored public var isEnabled: @MainActor (String) -> Bool = { _ in true }
 
+  @ObservationIgnored private var monitor: Any?
   @ObservationIgnored private let channel = MenuChannel(items: "application-menu", click: "application-menu:click")
 
   public init() {}
+
+  /// Runs the hidden items of the menu when their shortcut is pressed in a window of the app.
+  /// A hidden SwiftUI button does not take shortcuts, so a local monitor of key events does.
+  public func startHiddenShortcuts() {
+    guard monitor == nil else { return }
+    monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      // AppKit calls the handler on the main thread.
+      nonisolated(unsafe) let pressed = event
+      let handled = MainActor.assumeIsolated {
+        guard let self, let id = self.hiddenShortcutID(for: pressed) else { return false }
+        self.click(id)
+        return true
+      }
+      return handled ? nil : event
+    }
+  }
+
+  func hiddenShortcutID(for event: NSEvent) -> String? {
+    HiddenShortcutMatcher.match(
+      key: event.charactersIgnoringModifiers ?? "", flags: event.modifierFlags,
+      in: ApplicationMenuLayout.hiddenShortcuts(in: menus))
+  }
+
+  /// Sets the items that the window runs itself: Back and Forward (the history of the window),
+  /// Reload (the data of the window) and Command Palette. The sidecar has no window for them.
+  public func useLocalActions(of shell: ShellModel) {
+    let navigator = shell.navigator
+    localActions["go-back"] = { navigator.goBack() }
+    localActions["go-forward"] = { navigator.goForward() }
+    // The Electron action reloads the web contents of the window. The native window has none:
+    // Reload loads the data of the window again from the sidecar.
+    localActions["reload"] = { [weak shell] in shell?.reload() }
+    localActions["open-command-palette"] = { [weak shell] in shell?.commandPalette.open() }
+    isEnabled = { id in
+      switch id {
+      case "go-back": navigator.canGoBack
+      case "go-forward": navigator.canGoForward
+      default: true
+      }
+    }
+  }
 
   /// Follows the menu of the sidecar.
   public func connect(to messaging: any ShellMessaging) {
