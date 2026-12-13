@@ -46,12 +46,18 @@ final class AppShell {
   /// The supervisor of the sidecar, or `nil` when the app bundle has no sidecar.
   @ObservationIgnored let supervisor: SidecarSupervisor?
   @ObservationIgnored private var connection: Task<Void, Never>?
+  @ObservationIgnored private var features: [AnyObject] = []
 
   init() {
     cluster = ClusterFeature(shell: model)
     model.openURL = { NSWorkspace.shared.open($0) }
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
     cluster.install()
+    let catalog = CatalogFeature(shell: model)
+    features = [
+      catalog, FavoritesFeature(shell: model, userStore: catalog.userStore), WelcomeFeature(shell: model),
+      AddClusterFeature(shell: model),
+    ]
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     supervisor = SidecarLocation.launchConfiguration().map {
       SidecarSupervisor(launch: $0, client: .init(name: "Freelens", version: version))
