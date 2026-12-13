@@ -33,6 +33,9 @@ public final class ShellModel {
   public private(set) var hotbarStore = HotbarStoreModel()
   /// The catalog entities by uid.
   public private(set) var entities: [String: CatalogEntitySummary] = [:]
+  /// The catalog entities in the order main sends them, which is the order of the catalog list
+  /// before the user sorts it.
+  public private(set) var orderedEntities: [CatalogEntitySummary] = []
   /// The entity the window shows: the cluster that is open, or the built-in entity whose page is
   /// open. It stays when the page belongs to no entity.
   public private(set) var activeEntityId: String?
@@ -116,8 +119,7 @@ public final class ShellModel {
 
     catalogTask = Task { [weak self] in
       do {
-        let items = try await messaging.messages(on: ShellChannels.catalogItems)
-        try await messaging.send(message: ShellChannels.catalogInit, payload: .null)
+        let items = try await messaging.messages(on: ShellChannels.catalogEntities)
         for try await payload in items {
           self?.applyCatalog(payload)
         }
@@ -175,19 +177,27 @@ public final class ShellModel {
   }
 
   func applyCatalog(_ payload: JSONValue) {
-    guard case .array(let items) = payload else { return }
-    var entities: [String: CatalogEntitySummary] = [:]
-    for item in items {
-      if let entity = CatalogEntitySummary(json: item) {
-        entities[entity.uid] = entity
-      }
+    guard case .array(let items) = payload else {
+      Self.logger.error("The catalog is not a list of entities")
+      return
     }
-    setEntities(Array(entities.values))
+    setEntities(items.compactMap(CatalogEntitySummary.init(json:)))
   }
 
-  /// Replaces the catalog entities.
+  /// Replaces the catalog entities. An entity listed twice keeps its first place and its last data.
   public func setEntities(_ list: [CatalogEntitySummary]) {
-    entities = Dictionary(list.map { ($0.uid, $0) }, uniquingKeysWith: { _, last in last })
+    var ordered: [CatalogEntitySummary] = []
+    var index: [String: Int] = [:]
+    for entity in list {
+      if let place = index[entity.uid] {
+        ordered[place] = entity
+      } else {
+        index[entity.uid] = ordered.count
+        ordered.append(entity)
+      }
+    }
+    orderedEntities = ordered
+    entities = Dictionary(ordered.map { ($0.uid, $0) }, uniquingKeysWith: { _, last in last })
     updateActiveEntity()
   }
 

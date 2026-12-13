@@ -34,10 +34,10 @@ extension ControlChannel: ShellMessaging {
 
 /// The names of the existing channels of the Electron main process that the shell uses.
 public enum ShellChannels {
-  /// Asks main to send the catalog (`catalogInitChannel`).
-  public static let catalogInit = "catalog:init"
-  /// The catalog entities, sent on every change (`catalogItemsChannel`).
-  public static let catalogItems = "catalog:items"
+  /// All catalog entities of main, as one list in the order of main, at once and on each change.
+  /// The channel of the native bridge, not `catalog:items`: that IPC message reaches a subscription
+  /// as its argument list, `[items]`.
+  public static let catalogEntities = "catalog-entities"
   /// The state of a core store by its `configName` (`corePersistentStorageStateChannel`).
   public static let coreStoreState = "core-persistent-storage-state"
 

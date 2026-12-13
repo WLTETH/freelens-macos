@@ -53,8 +53,8 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
     self.json = json
   }
 
-  /// Reads one entity of the `catalog:items` message, which carries the `toJSON()` of
-  /// each entity with its `kind` and `apiVersion`. `nil` when the uid, the name or the kind is
+  /// Reads one entity of a `catalog-entities` event, which carries each entity of main with its
+  /// `kind` and `apiVersion`. `nil` when the uid, the name or the kind is
   /// missing.
   public init?(json: JSONValue) {
     guard let metadata = json["metadata"], let uid = metadata["uid"]?.stringValue,
