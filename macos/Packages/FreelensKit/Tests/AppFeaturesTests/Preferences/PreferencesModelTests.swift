@@ -53,6 +53,26 @@ import Testing
     #expect(sentStores.count == 2)
   }
 
+  @Test func theAnswerToAnOlderChangeDoesNotUndoANewerOne() async {
+    let model = await connectedModel(store: ["preferences": [:]])
+    model.change(.zoom(110))
+    model.change(.zoom(125))
+    await model.flush()
+    let channel = "store-sync-renderer:core:lens-user-store"
+    messaging.push(["preferences": ["zoom": 110]], on: channel)
+    messaging.push(["preferences": ["showTrayIcon": false]], on: channel)
+    await waitUntil { model.preferences.showTrayIcon == false }
+    // A store the app did not send replaces what it has.
+    #expect(model.preferences.zoom == 100)
+
+    model.change(.zoom(150))
+    model.change(.zoom(175))
+    messaging.push(["preferences": ["showTrayIcon": false, "zoom": 150]], on: channel)
+    messaging.push(["preferences": ["showTrayIcon": false, "zoom": 175]], on: channel)
+    await waitUntil { model.store == ["preferences": ["showTrayIcon": false, "zoom": 175]] }
+    #expect(model.preferences.zoom == 175)
+  }
+
   @Test func followsTheChangesOfMain() async {
     let model = await connectedModel(store: ["preferences": [:]])
     messaging.push(["preferences": ["showTrayIcon": false]], on: "store-sync-renderer:core:lens-user-store")

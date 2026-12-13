@@ -54,6 +54,8 @@ public final class PreferencesModel {
   @ObservationIgnored private var themesTask: Task<Void, Never>?
   @ObservationIgnored private(set) var store: JSONValue = .object([:])
   @ObservationIgnored private var lastSend: Task<Void, Never>?
+  /// The stores the app sent that main has not sent back yet, oldest first.
+  @ObservationIgnored private var unanswered: [JSONValue] = []
 
   public init(defaults: PreferenceDefaults = .system, notifications: NotificationStore = NotificationStore()) {
     self.defaults = defaults
@@ -121,6 +123,7 @@ public final class PreferencesModel {
     messaging = nil
     helm.messaging = nil
     loadState = .connecting
+    unanswered.removeAll()
     if let sync {
       self.sync = nil
       Task { await sync.stop() }
@@ -128,7 +131,18 @@ public final class PreferencesModel {
   }
 
   /// Takes the state of the store that main sent.
+  ///
+  /// Main sends back each store the app sends. While a later one is on its way, the answer to an
+  /// earlier one is skipped, so that a quick series of changes does not flicker back, and a change
+  /// made meanwhile does not start from an older store. A store the app did not send is a change
+  /// of main or of another window, and replaces what the app has.
   func apply(store: JSONValue) {
+    if let index = unanswered.firstIndex(of: store) {
+      unanswered.removeFirst(index + 1)
+      if !unanswered.isEmpty { return }
+    } else {
+      unanswered.removeAll()
+    }
     self.store = store
     let previous = preferences
     preferences = UserPreferences(stored: Self.preferencesObject(of: store), defaults: defaults)
@@ -155,8 +169,10 @@ public final class PreferencesModel {
     if case .object(let current) = store { members = current }
     members["preferences"] = .object(object)
     let newStore = JSONValue.object(members)
+    guard newStore != store else { return }
     let previousOpenAtLogin = preferences.openAtLogin
     store = newStore
+    unanswered.append(newStore)
     preferences = UserPreferences(stored: object, defaults: defaults)
     if previousOpenAtLogin != preferences.openAtLogin {
       onOpenAtLoginChange?(preferences.openAtLogin)
