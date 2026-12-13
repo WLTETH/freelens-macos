@@ -48,6 +48,20 @@ public struct KubeResource: Sendable, Hashable {
     return parts.joined(separator: "/")
   }
 
+  /// `apiBase` of the TypeScript `KubeApi`: the path of the list of all namespaces.
+  var apiBase: String { collectionPath() }
+
+  /// The path a create posts to: the collection of `namespace`, `default` for a namespaced kind
+  /// without one, as `formatUrlForNotListing` does. (`collectionPath` treats an empty namespace as all.)
+  func createPath(namespace: String?) -> String {
+    var parts = [apiPrefix, apiVersionWithGroup]
+    if isNamespaced {
+      parts += ["namespaces", Self.segment(namespace.flatMap { $0.isEmpty ? nil : $0 } ?? "default")]
+    }
+    parts.append(plural)
+    return parts.joined(separator: "/")
+  }
+
   /// The `metadata.selfLink` the TypeScript fills in when the API server sends none
   /// (`ensureMetadataSelfLink`): the path of the object, with its namespace if it has one.
   public func selfLink(name: String, namespace: String?) -> String {
@@ -77,11 +91,13 @@ public struct KubeQuery: Sendable, Hashable {
   public var fieldSelector: [String] = []
   public var timeoutSeconds: Int?
   public var watch = false
+  /// Only a delete sends it.
+  public var propagationPolicy: String?
 
   public init(
     limit: Int? = nil, continue token: String? = nil, resourceVersion: String? = nil,
     labelSelector: [String] = [], fieldSelector: [String] = [], timeoutSeconds: Int? = nil,
-    watch: Bool = false
+    watch: Bool = false, propagationPolicy: String? = nil
   ) {
     self.limit = limit
     self.continue = token
@@ -90,6 +106,7 @@ public struct KubeQuery: Sendable, Hashable {
     self.fieldSelector = fieldSelector
     self.timeoutSeconds = timeoutSeconds
     self.watch = watch
+    self.propagationPolicy = propagationPolicy
   }
 
   /// The query string without the `?`, parameters in a fixed order.
@@ -102,6 +119,7 @@ public struct KubeQuery: Sendable, Hashable {
     if !fieldSelector.isEmpty { items.append(("fieldSelector", fieldSelector.joined(separator: ","))) }
     if let timeoutSeconds { items.append(("timeoutSeconds", String(timeoutSeconds))) }
     if watch { items.append(("watch", "1")) }
+    if let propagationPolicy { items.append(("propagationPolicy", propagationPolicy)) }
     return items.map { "\($0.0)=\(KubeResource.segment($0.1))" }.joined(separator: "&")
   }
 }
