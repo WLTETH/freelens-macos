@@ -232,6 +232,35 @@ import Testing
     return selection
   }
 
+  @MainActor @Test func searchFiltersByNameAndKeepsAllNamespaces() {
+    let selection = make(allowed: ["default", "kube-system", "Apps", "café"], store: ["default", "kube-system", "Apps", "café"])
+    selection.menuOpened()
+    #expect(selection.options(matching: "") == selection.options)
+    #expect(selection.options(matching: "   ") == selection.options)
+    #expect(selection.options(matching: "KUBE") == [.all, .namespace("kube-system")])
+    #expect(selection.options(matching: " ps ") == [.all, .namespace("Apps")])
+    #expect(selection.options(matching: "cafe") == [.all, .namespace("café")])
+    #expect(selection.options(matching: "e-s") == [.all, .namespace("kube-system")])
+    #expect(selection.options(matching: "zzz") == [.all])
+  }
+
+  @MainActor @Test func aPlainChoiceClosesAndOnlyAToggleKeepsTheMenuOpen() {
+    let selection = make()
+    selection.menuOpened()
+    selection.choose(.namespace("apps"), modifierPressed: false)
+    #expect(!selection.didToggle)
+    #expect(!selection.modifierReleased())
+
+    selection.choose(.namespace("kube-system"), modifierPressed: true)
+    #expect(selection.didToggle)
+    #expect(selection.modifierReleased())
+    #expect(!selection.modifierReleased())
+
+    selection.choose(.namespace("default"), modifierPressed: true)
+    selection.choose(.all, modifierPressed: false)
+    #expect(!selection.didToggle)
+  }
+
   @MainActor @Test func startsWithTheDefaultNamespace() {
     let selection = make()
     #expect(selection.selectedNamespaces == ["default"])

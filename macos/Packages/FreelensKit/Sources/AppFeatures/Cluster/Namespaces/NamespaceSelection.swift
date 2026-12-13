@@ -103,14 +103,29 @@ public final class NamespaceSelection {
   /// all are selected implicitly, is toggled.
   public func choose(_ option: NamespaceOption, modifierPressed: Bool) {
     switch option {
-    case .all: selectAll()
+    case .all:
+      didToggle = false
+      selectAll()
     case .namespace(let name):
       if modifierPressed && !areAllSelectedImplicitly {
+        didToggle = true
         toggleSingle(name)
       } else {
+        didToggle = false
         selectSingle(name)
       }
     }
+  }
+
+  /// Whether the last choice toggled a namespace. Only then does the menu stay open; any other
+  /// choice closes it.
+  public private(set) var didToggle = false
+
+  /// The Command key was released. Returns whether the menu closes: it does after a toggle, which
+  /// kept it open only while the key was held.
+  public func modifierReleased() -> Bool {
+    defer { didToggle = false }
+    return didToggle
   }
 
   private func store(_ namespaces: [String]) {
@@ -127,7 +142,10 @@ public final class NamespaceSelection {
 
   /// Remembers which namespaces are selected as the menu opens: they come first in its list until
   /// it opens again.
-  public func menuOpened() { orderSnapshot = Set(contextNamespaces) }
+  public func menuOpened() {
+    orderSnapshot = Set(contextNamespaces)
+    didToggle = false
+  }
 
   /// The options of the menu: All Namespaces, then the namespaces with the ones that were
   /// selected when the menu opened first.
@@ -136,6 +154,25 @@ public final class NamespaceSelection {
     let selected = namespaces.filter { orderSnapshot.contains($0) }
     let others = namespaces.filter { !orderSnapshot.contains($0) }
     return [.all] + (selected + others).map(NamespaceOption.namespace)
+  }
+
+  /// The options of the menu that match the text typed into its search field, as the default filter
+  /// of `Select` does (`createFilter` of react-select): the text is trimmed, the case and the
+  /// accents are ignored, and it may match anywhere in the name. All Namespaces always stays.
+  public func options(matching search: String) -> [NamespaceOption] {
+    let needle = Self.normalized(search)
+    guard !needle.isEmpty else { return options }
+    return options.filter { option in
+      switch option {
+      case .all: true
+      case .namespace(let name): Self.normalized(name).contains(needle)
+      }
+    }
+  }
+
+  private static func normalized(_ text: String) -> String {
+    text.trimmingCharacters(in: .whitespacesAndNewlines).folding(
+      options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
   }
 
   /// Whether the option shows a check mark. All Namespaces never does.
