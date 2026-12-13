@@ -72,6 +72,14 @@ public enum ApplicationMenuLayout {
     return result
   }
 
+  /// The Close Window item of the menu, which an Electron role runs, with its label and shortcut.
+  public static func closeItem(in items: [ApplicationMenuItem]) -> (label: String, shortcut: String?)? {
+    for case .osAction("close", let label, let shortcut, false) in items {
+      return (label ?? "Close", shortcut)
+    }
+    return nil
+  }
+
   /// The hidden actions with a shortcut, at any depth. The Electron menu keeps their shortcuts
   /// although it does not show them. A shortcut that a shown action has already is left out.
   public static func hiddenShortcuts(in items: [ApplicationMenuItem]) -> [(id: String, shortcut: ElectronAccelerator)] {

@@ -3,11 +3,13 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import AppKit
 import SwiftUI
 
 /// The application menu of the Electron app as SwiftUI commands. The app menu, File, View and
 /// Help take the items of the sidecar; the system keeps the actions of the Electron roles (Edit,
-/// Hide, Services, Close, Full Screen), which are the same on macOS.
+/// Hide, Services, Full Screen), which are the same on macOS. Close Window has the shortcut of
+/// the Electron menu. The hidden shortcuts of the menu run through `HiddenShortcutMonitor`.
 ///
 /// Each item asks the sidecar to run its action, as the Electron menu does, except those the
 /// model runs locally.
@@ -31,12 +33,17 @@ public struct ApplicationCommands: Commands {
     CommandGroup(replacing: .newItem) {
       ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "file")))
     }
+    CommandGroup(replacing: .saveItem) {
+      if let close = ApplicationMenuLayout.closeItem(in: model.items(inMenu: "file")) {
+        Button(close.label) { NSApp.keyWindow?.performClose(nil) }
+          .acceleratorShortcut(close.shortcut)
+      }
+    }
     CommandGroup(after: .pasteboard) {
       ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "edit")))
     }
     CommandGroup(before: .toolbar) {
       ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "view")))
-      HiddenShortcutsView(model: model)
     }
     CommandGroup(replacing: .help) {
       ApplicationMenuItemsView(model: model, items: ApplicationMenuLayout.shown(model.items(inMenu: "help")))
@@ -73,21 +80,6 @@ struct ApplicationMenuItemsView: View {
       case .osAction:
         EmptyView()
       }
-    }
-  }
-}
-
-/// The shortcuts of the items that the Electron menu hides, such as the second shortcut of Zoom
-/// In. They keep working without an item in the menu.
-struct HiddenShortcutsView: View {
-  let model: ApplicationMenuModel
-
-  var body: some View {
-    let hidden = ApplicationMenuLayout.hiddenShortcuts(in: model.menus)
-    ForEach(hidden, id: \.id) { entry in
-      Button("") { model.click(entry.id) }
-        .keyboardShortcut(entry.shortcut.keyEquivalent, modifiers: entry.shortcut.eventModifiers)
-        .hidden()
     }
   }
 }
