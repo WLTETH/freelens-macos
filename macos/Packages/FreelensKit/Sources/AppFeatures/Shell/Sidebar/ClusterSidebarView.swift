@@ -45,7 +45,8 @@ struct ClusterSidebarView: View {
   @State private var dropTarget: String?
 
   var body: some View {
-    let allNodes = SidebarTree.build(builtInItems() + model.clusterSidebarItems)
+    let items = builtInItems() + model.clusterSidebarItems
+    let allNodes = SidebarTree.build(model.decorateClusterSidebarItems?(items) ?? items)
     let nodes = allNodes.filter(\.isShownInTree)
     let active = Self.activeLeaf(in: nodes) { model.sidebarStorage.isExpanded($0, in: clusterId) }
     VStack(spacing: 0) {

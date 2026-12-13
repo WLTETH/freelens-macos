@@ -325,11 +325,10 @@ final class Applied {
     #expect(model.activeHotbar?.items.first??.entity.uid == "c1")
     #expect(model.hotbarAutoHide)
 
-    await waitUntil { messaging.sent.contains { $0.channel == "catalog:init" } }
-    #expect(messaging.sent.contains { $0.channel == "catalog:init" })
-    messaging.push([CatalogAndAvatarFixtures.cluster], on: "catalog:items")
+    messaging.push(CatalogAndAvatarFixtures.mainCatalog, on: "catalog-entities")
     await waitUntil { !model.entities.isEmpty }
     #expect(model.entities["c1"]?.isConnected == true)
+    #expect(model.orderedEntities.map(\.uid) == ["welcome-page-entity", "c1", "a0b1"])
 
     model.removeFromActiveHotbar("c1")
     await waitUntil { messaging.sent.contains { $0.channel == "store-sync-main:core:lens-hotbar-store" } }
@@ -345,6 +344,32 @@ final class Applied {
 
 enum CatalogAndAvatarFixtures {
   static let cluster = CatalogEntitySummaryTests.cluster
+
+  /// An event of `catalog-entities` as the sidecar sends it: the entities of main, serialized by
+  /// their `toJSON()`, in the order of main.
+  static let mainCatalog: JSONValue = [
+    [
+      "apiVersion": "entity.k8slens.dev/v1alpha1", "kind": "General",
+      "metadata": ["uid": "welcome-page-entity", "name": "Welcome Page", "source": "app", "labels": [:]],
+      "spec": ["path": "/welcome", "icon": ["material": "meeting_room", "background": "#3d90ce"]],
+      "status": ["phase": "active"],
+    ],
+    [
+      "apiVersion": "entity.k8slens.dev/v1alpha1", "kind": "KubernetesCluster",
+      "metadata": [
+        "uid": "c1", "name": "kind-kind", "source": "local", "labels": ["file": "/Users/me/.kube/config"],
+        "distro": "kind", "kubeVersion": "v1.31.0", "lastSeen": "2026-12-12T10:00:00.000Z",
+      ],
+      "spec": ["kubeconfigPath": "/k", "kubeconfigContext": "kind", "metrics": ["source": "local"]],
+      "status": ["phase": "connected", "reason": "", "message": "", "active": true],
+    ],
+    [
+      "apiVersion": "entity.k8slens.dev/v1alpha1", "kind": "WebLink",
+      "metadata": ["uid": "a0b1", "name": "Docs", "source": "local", "labels": [:]],
+      "spec": ["url": "https://freelens.app"],
+      "status": ["phase": "available", "active": true],
+    ],
+  ]
 }
 
 @MainActor

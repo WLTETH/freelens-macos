@@ -31,6 +31,9 @@ public final class ClusterFeature {
       shell?.navigator.navigate(to: .entitySettings(entityId: id, tab: tab))
     }
     frame.attach(to: shell)
+    shell.builtInClusterSidebarItems = { [frame, weak shell] clusterId in
+      shell.map { ClusterPageProvider.builtInItems(frame: frame, model: $0, clusterId: clusterId) } ?? []
+    }
   }
 
   /// The sidecar is ready. `proxy` carries the requests to the API of the clusters.
@@ -65,12 +68,17 @@ struct ClusterPageProvider: ShellPageProvider {
         model: model, clusterId: clusterId,
         builtInItems: { [frame, weak model] in
           guard let model else { return [] }
-          let route = model.navigator.current
-          return ClusterSidebarMenu.registrations(
-            state: frame.isReady(clusterId) ? frame.state(of: clusterId) : nil, page: frame.page(for: route),
-            savedOrder: frame.savedMenuOrder
-          ) { path in model.navigator.navigate(toClusterPage: path, in: clusterId) }
+          return Self.builtInItems(frame: frame, model: model, clusterId: clusterId)
         }))
+  }
+
+  /// The core items of the sidebar of a cluster.
+  static func builtInItems(frame: ClusterFrameModel, model: ShellModel, clusterId: String) -> [SidebarItemRegistration] {
+    let route = model.navigator.current
+    return ClusterSidebarMenu.registrations(
+      state: frame.isReady(clusterId) ? frame.state(of: clusterId) : nil, page: frame.page(for: route),
+      savedOrder: frame.savedMenuOrder
+    ) { path in model.navigator.navigate(toClusterPage: path, in: clusterId) }
   }
 }
 

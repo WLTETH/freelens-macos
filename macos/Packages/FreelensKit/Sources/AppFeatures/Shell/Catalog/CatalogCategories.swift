@@ -21,34 +21,57 @@ public struct CatalogCategoryKey: Hashable, Sendable {
   }
 }
 
+/// The icon of a catalog category: an SF Symbol, or the SVG image the category gives.
+public enum CatalogCategoryIcon: Hashable, Sendable {
+  case symbol(String)
+  case svg(String)
+
+  /// The icon of the `icon` of the metadata of a category: an SVG image when the text starts with
+  /// `<`, else the name of a Material icon.
+  public init(metadataIcon icon: String) {
+    if icon.trimmingPrefix(while: \.isWhitespace).hasPrefix("<") {
+      self = .svg(icon)
+    } else {
+      self = .symbol(EntityAvatarStyle.symbol(forMaterial: icon))
+    }
+  }
+}
+
 /// The icons of the catalog categories, which the hotbar shows as a small badge on each entity.
 /// The built-in categories are there from the start; an extension adds its own.
 public struct CatalogCategories: Sendable {
   /// The badge of an entity without a known category, as the bug icon of the Electron app.
   public static let unknownSymbol = "ladybug"
-  /// The badge of a category whose icon is an SVG image.
-  static let imageSymbol = "puzzlepiece.extension"
 
-  private var symbols: [CatalogCategoryKey: String] = [
-    .init(group: "entity.k8slens.dev", kind: "KubernetesCluster"): "helm",
-    .init(group: "entity.k8slens.dev", kind: "General"): EntityAvatarStyle.symbol(forMaterial: "settings"),
-    .init(group: "entity.k8slens.dev", kind: "WebLink"): EntityAvatarStyle.symbol(forMaterial: "public"),
+  private var icons: [CatalogCategoryKey: CatalogCategoryIcon] = [
+    .init(group: "entity.k8slens.dev", kind: "KubernetesCluster"): .symbol("helm"),
+    .init(group: "entity.k8slens.dev", kind: "General"): .symbol(EntityAvatarStyle.symbol(forMaterial: "settings")),
+    .init(group: "entity.k8slens.dev", kind: "WebLink"): .symbol(EntityAvatarStyle.symbol(forMaterial: "public")),
   ]
 
   public init() {}
 
   /// Adds a category with the `icon` of its metadata: the name of a Material icon, or an SVG image.
   public mutating func add(_ key: CatalogCategoryKey, icon: String) {
-    let isSvg = icon.trimmingPrefix(while: \.isWhitespace).hasPrefix("<")
-    symbols[key] = isSvg ? Self.imageSymbol : EntityAvatarStyle.symbol(forMaterial: icon)
+    icons[key] = CatalogCategoryIcon(metadataIcon: icon)
+  }
+
+  /// Adds a category with an icon the caller has resolved.
+  public mutating func add(_ key: CatalogCategoryKey, icon: CatalogCategoryIcon) {
+    icons[key] = icon
   }
 
   public mutating func remove(_ key: CatalogCategoryKey) {
-    symbols[key] = nil
+    icons[key] = nil
   }
 
-  /// The SF Symbol of the category of `entity`.
-  public func symbol(for entity: CatalogEntitySummary) -> String {
-    symbols[CatalogCategoryKey(apiVersion: entity.apiVersion, kind: entity.kind)] ?? Self.unknownSymbol
+  /// The icon of the category of `entity`.
+  public func icon(for entity: CatalogEntitySummary) -> CatalogCategoryIcon {
+    icons[CatalogCategoryKey(apiVersion: entity.apiVersion, kind: entity.kind)] ?? .symbol(Self.unknownSymbol)
+  }
+
+  /// The SF Symbol of the category of `entity`, or `nil` when its icon is an SVG image.
+  public func symbol(for entity: CatalogEntitySummary) -> String? {
+    if case .symbol(let name) = icon(for: entity) { name } else { nil }
   }
 }

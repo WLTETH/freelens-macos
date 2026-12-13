@@ -25,6 +25,8 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
   public var url: String?
   /// When the catalog last saw the entity, which orders the cluster search of the command palette.
   public var lastSeen: String?
+  /// The entity as main sent it, for the views that show more of it, such as the catalog.
+  public var json: JSONValue?
 
   public var id: String { uid }
 
@@ -32,7 +34,8 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
     uid: String, name: String, shortName: String? = nil, source: String? = nil, kind: String,
     apiVersion: String = "entity.k8slens.dev/v1alpha1", phase: String? = nil, iconSrc: String? = nil,
     iconMaterial: String? = nil, iconBackground: String? = nil, path: String? = nil, url: String? = nil,
-    lastSeen: String? = nil
+    lastSeen: String? = nil,
+    json: JSONValue? = nil
   ) {
     self.uid = uid
     self.name = name
@@ -47,10 +50,11 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
     self.path = path
     self.url = url
     self.lastSeen = lastSeen
+    self.json = json
   }
 
-  /// Reads one entity of the `catalog:items` message, which carries the `toJSON()` of
-  /// each entity with its `kind` and `apiVersion`. `nil` when the uid, the name or the kind is
+  /// Reads one entity of a `catalog-entities` event, which carries each entity of main with its
+  /// `kind` and `apiVersion`. `nil` when the uid, the name or the kind is
   /// missing.
   public init?(json: JSONValue) {
     guard let metadata = json["metadata"], let uid = metadata["uid"]?.stringValue,
@@ -64,7 +68,7 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
       apiVersion: json["apiVersion"]?.stringValue ?? "", phase: json["status"]?["phase"]?.stringValue,
       iconSrc: icon?["src"]?.stringValue, iconMaterial: icon?["material"]?.stringValue,
       iconBackground: icon?["background"]?.stringValue, path: spec?["path"]?.stringValue,
-      url: spec?["url"]?.stringValue, lastSeen: metadata["lastSeen"]?.stringValue)
+      url: spec?["url"]?.stringValue, lastSeen: metadata["lastSeen"]?.stringValue, json: json)
   }
 
   public var isCluster: Bool { kind == "KubernetesCluster" }

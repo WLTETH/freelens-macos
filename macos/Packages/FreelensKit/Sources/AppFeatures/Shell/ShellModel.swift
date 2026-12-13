@@ -7,6 +7,7 @@ import DesignSystem
 import Foundation
 import Observation
 import SidecarClient
+import SwiftUI
 import os
 
 /// The state of the main window: the page, the hotbars, the catalog entities the hotbar shows,
@@ -32,6 +33,9 @@ public final class ShellModel {
   public private(set) var hotbarStore = HotbarStoreModel()
   /// The catalog entities by uid.
   public private(set) var entities: [String: CatalogEntitySummary] = [:]
+  /// The catalog entities in the order main sends them, which is the order of the catalog list
+  /// before the user sorts it.
+  public private(set) var orderedEntities: [CatalogEntitySummary] = []
   /// The entity the window shows: the cluster that is open, or the built-in entity whose page is
   /// open. It stays when the page belongs to no entity.
   public private(set) var activeEntityId: String?
@@ -64,6 +68,15 @@ public final class ShellModel {
   @ObservationIgnored public var openURL: @MainActor (URL) -> Void = { _ in }
   /// Opens the command that switches the hotbar. `nil` while there is no command palette.
   @ObservationIgnored public var openHotbarSwitcher: (@MainActor () -> Void)?
+  /// Changes the items of the sidebar of a cluster before the sidebar shows them, such as the
+  /// favorites feature adds its group. `nil` shows `clusterSidebarItems` as they are.
+  @ObservationIgnored public var decorateClusterSidebarItems:
+    (@MainActor ([SidebarItemRegistration]) -> [SidebarItemRegistration])?
+  /// Views that the window keeps whatever page it shows, such as dialogs that an entity menu
+  /// opens from the hotbar, as the root frame child components of the Electron app.
+  @ObservationIgnored public var rootComponents: [@MainActor () -> AnyView] = []
+  /// Runs each time the shell connects to the sidecar, so that features load their own stores.
+  @ObservationIgnored public var onConnect: [@MainActor (any ShellMessaging) async -> Void] = []
 
   private static let logger = Logger(subsystem: "app.freelens", category: "Shell")
   private static let hotbarStoreName = "lens-hotbar-store"
@@ -100,11 +113,13 @@ public final class ShellModel {
     }
     self.hotbarSync = hotbarSync
     self.userStoreSync = userStoreSync
+    for handler in onConnect {
+      Task { await handler(messaging) }
+    }
 
     catalogTask = Task { [weak self] in
       do {
-        let items = try await messaging.messages(on: ShellChannels.catalogItems)
-        try await messaging.send(message: ShellChannels.catalogInit, payload: .null)
+        let items = try await messaging.messages(on: ShellChannels.catalogEntities)
         for try await payload in items {
           self?.applyCatalog(payload)
         }
@@ -162,19 +177,27 @@ public final class ShellModel {
   }
 
   func applyCatalog(_ payload: JSONValue) {
-    guard case .array(let items) = payload else { return }
-    var entities: [String: CatalogEntitySummary] = [:]
-    for item in items {
-      if let entity = CatalogEntitySummary(json: item) {
-        entities[entity.uid] = entity
-      }
+    guard case .array(let items) = payload else {
+      Self.logger.error("The catalog is not a list of entities")
+      return
     }
-    setEntities(Array(entities.values))
+    setEntities(items.compactMap(CatalogEntitySummary.init(json:)))
   }
 
-  /// Replaces the catalog entities.
+  /// Replaces the catalog entities. An entity listed twice keeps its first place and its last data.
   public func setEntities(_ list: [CatalogEntitySummary]) {
-    entities = Dictionary(list.map { ($0.uid, $0) }, uniquingKeysWith: { _, last in last })
+    var ordered: [CatalogEntitySummary] = []
+    var index: [String: Int] = [:]
+    for entity in list {
+      if let place = index[entity.uid] {
+        ordered[place] = entity
+      } else {
+        index[entity.uid] = ordered.count
+        ordered.append(entity)
+      }
+    }
+    orderedEntities = ordered
+    entities = Dictionary(ordered.map { ($0.uid, $0) }, uniquingKeysWith: { _, last in last })
     updateActiveEntity()
   }
 
@@ -243,6 +266,25 @@ public final class ShellModel {
     var result: Hotbar.AddResult?
     changeHotbars { store in store.updateActive { result = $0.toggleEntity(entity.hotbarEntity) } }
     report(result)
+  }
+
+  /// Removes the entity from every hotbar, as `removeEntityFromAllHotbars` does.
+  public func removeFromAllHotbars(_ uid: String) {
+    changeHotbars { store in
+      for index in store.hotbars.indices {
+        store.hotbars[index].removeEntity(uid)
+      }
+    }
+  }
+
+  /// The core items of the sidebar of a cluster, which the cluster feature builds from the state of
+  /// the cluster.
+  @ObservationIgnored public var builtInClusterSidebarItems: (@MainActor (String) -> [SidebarItemRegistration])?
+
+  /// The items of the sidebar of a cluster before the features decorate them: the core items, then
+  /// those of extensions.
+  public func clusterSidebarItems(in clusterId: String) -> [SidebarItemRegistration] {
+    (builtInClusterSidebarItems?(clusterId) ?? []) + clusterSidebarItems
   }
 
   /// Moves the item of a cell of the active hotbar to another cell.
