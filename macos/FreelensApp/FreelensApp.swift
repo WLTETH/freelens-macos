@@ -27,10 +27,21 @@ struct FreelensApp: App {
   }
 }
 
-/// Owns the shell for the life of the app, and stops the sidecar before the app quits.
+/// Owns the shell for the life of the app, and stops the sidecar before the app quits. Started at
+/// login, the app shows no window, as the Electron app does; the Dock icon opens one.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let shell = AppShell()
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    // The open-application event of the launch is current here; in applicationWillFinishLaunching
+    // it is not yet. SwiftUI has ordered the main window in, but not drawn it.
+    let event = NSAppleEventManager.shared().currentAppleEvent
+    guard StartHidden.applies(launchEvent: event, arguments: CommandLine.arguments) else { return }
+    for window in NSApp.windows where window.isVisible {
+      window.close()
+    }
+  }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let supervisor = shell.supervisor else { return .terminateNow }

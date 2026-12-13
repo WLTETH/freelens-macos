@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import Foundation
 import ServiceManagement
 import os
 
@@ -24,5 +25,19 @@ public enum LoginItem {
     } catch {
       logger.error("Could not change the login item: \(String(describing: error), privacy: .public)")
     }
+  }
+}
+
+/// Whether the app starts without its main window, as the Electron app does when it starts on
+/// login: macOS marks the open-application event of a login item, and `--hidden` asks for it too.
+public enum StartHidden {
+  public static func applies(launchEvent: NSAppleEventDescriptor?, arguments: [String]) -> Bool {
+    arguments.contains("--hidden") || wasLaunchedAsLoginItem(launchEvent)
+  }
+
+  static func wasLaunchedAsLoginItem(_ event: NSAppleEventDescriptor?) -> Bool {
+    guard let event, event.eventID == AEEventID(kAEOpenApplication) else { return false }
+    return event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+      == OSType(keyAELaunchedAsLogInItem)
   }
 }
