@@ -113,16 +113,25 @@ public final class SidecarProcess: Sendable {
         throw SidecarClientError.invalidHandshake(error)
       }
     } catch SidecarClientError.closed {
-      // The pipe closed without a handshake, most likely because the sidecar exited.
-      if let status = try? await withDeadline(.seconds(1), { await process.waitForExit() }) {
+      // The pipe closed without a handshake, most likely because the sidecar exited. A
+      // cancelled caller still waits: the sidecar may take a moment to exit after SIGTERM.
+      let wait = Task { try await withDeadline(.seconds(1), { await process.waitForExit() }) }
+      if let status = try? await wait.value {
         throw SidecarClientError.sidecarExited(status: status)
       }
-      process.terminate()
+      await process.terminateAndWait()
       throw SidecarClientError.handshakeFailed("The sidecar closed the handshake pipe without a handshake")
     } catch {
-      process.terminate()
+      await process.terminateAndWait()
       throw error
     }
+  }
+
+  /// Stops the sidecar and waits until it exited, also when the caller is cancelled, so that
+  /// a failed launch never leaves a sidecar behind.
+  private func terminateAndWait() async {
+    terminate()
+    _ = await waitForExit()
   }
 
   /// The raw `waitpid` status, once the process exited.

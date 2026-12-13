@@ -263,6 +263,33 @@ import Testing
     #expect(Self.label(await supervisor.state) == "stopped")
   }
 
+  @Test func publishesStoppedOnlyAfterASidecarThatIsStillStartingExited() async throws {
+    let marker = FileManager.default.temporaryDirectory.appending(path: "sidecar-starting-\(UUID().uuidString).pid")
+    defer { try? FileManager.default.removeItem(at: marker) }
+
+    // On SIGTERM the sidecar closes the handshake pipe at once, but exits only 0.5 seconds later.
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(
+        "trap 'exec 3>&-; sleep 0.5; exit 0' TERM; echo $$ > '\(marker.path)'; sleep 30 & wait"),
+      client: Self.client, connector: Connector().connect)
+
+    await supervisor.start()
+    var pid: pid_t?
+    let deadline = ContinuousClock.now + .seconds(10)
+    while pid == nil, ContinuousClock.now < deadline {
+      pid = (try? String(contentsOf: marker, encoding: .utf8)).flatMap {
+        pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    let sidecar = try #require(pid)
+
+    await supervisor.stop()
+
+    #expect(Self.label(await supervisor.state) == "stopped")
+    #expect(!isRunning(sidecar))
+  }
+
   @Test func repliesToTheQuitOnlyAfterTheSidecarExited() async throws {
     let connector = Connector()
     let supervisor = SidecarSupervisor(
