@@ -18,9 +18,9 @@ struct FreelensApp: App {
     WindowGroup("Freelens") {
       AppShellView(model: delegate.shell.model)
         .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
+        // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
-    // A `freelens://` link goes to the window that is open, or opens one: it never adds a second.
-    .handlesExternalEvents(matching: ["*"])
   }
 }
 
