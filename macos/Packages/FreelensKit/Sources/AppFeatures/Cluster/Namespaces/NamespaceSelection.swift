@@ -158,15 +158,18 @@ public final class NamespaceSelection {
 
   /// The options of the menu that match the text typed into its search field, as the default filter
   /// of `Select` does (`createFilter` of react-select): the text is trimmed, the case and the
-  /// accents are ignored, and it may match anywhere in the name. All Namespaces always stays.
+  /// accents are ignored, and it may match anywhere in "label value", which is the name twice for a
+  /// namespace and the label alone for All Namespaces. All Namespaces goes when it does not match.
   public func options(matching search: String) -> [NamespaceOption] {
     let needle = Self.normalized(search)
     guard !needle.isEmpty else { return options }
     return options.filter { option in
-      switch option {
-      case .all: true
-      case .namespace(let name): Self.normalized(name).contains(needle)
-      }
+      let text =
+        switch option {
+        case .all: "All Namespaces"
+        case .namespace(let name): "\(name) \(name)"
+        }
+      return Self.normalized(text).contains(needle)
     }
   }
 

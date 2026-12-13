@@ -232,16 +232,19 @@ import Testing
     return selection
   }
 
-  @MainActor @Test func searchFiltersByNameAndKeepsAllNamespaces() {
+  @MainActor @Test func searchFiltersByLabelAndValueAndDropsAllNamespacesWhenItDoesNotMatch() {
     let selection = make(allowed: ["default", "kube-system", "Apps", "café"], store: ["default", "kube-system", "Apps", "café"])
     selection.menuOpened()
     #expect(selection.options(matching: "") == selection.options)
     #expect(selection.options(matching: "   ") == selection.options)
-    #expect(selection.options(matching: "KUBE") == [.all, .namespace("kube-system")])
-    #expect(selection.options(matching: " ps ") == [.all, .namespace("Apps")])
-    #expect(selection.options(matching: "cafe") == [.all, .namespace("café")])
-    #expect(selection.options(matching: "e-s") == [.all, .namespace("kube-system")])
-    #expect(selection.options(matching: "zzz") == [.all])
+    #expect(selection.options(matching: "KUBE") == [.namespace("kube-system")])
+    #expect(selection.options(matching: " ps ") == [.namespace("Apps")])
+    #expect(selection.options(matching: "cafe") == [.namespace("café")])
+    #expect(selection.options(matching: "e-s") == [.namespace("kube-system")])
+    // The text searched is "name name", as react-select stringifies label and value.
+    #expect(selection.options(matching: "default default") == [.namespace("default")])
+    #expect(selection.options(matching: "all") == [.all])
+    #expect(selection.options(matching: "zzz") == [])
   }
 
   @MainActor @Test func aPlainChoiceClosesAndOnlyAToggleKeepsTheMenuOpen() {

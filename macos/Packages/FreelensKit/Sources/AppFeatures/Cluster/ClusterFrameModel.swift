@@ -209,7 +209,14 @@ public final class ClusterFrameModel {
   /// `null` first, and leaving the cluster view sends `null`. The messages go out in order.
   private func announceVisibleCluster() {
     guard let messaging else { return }
-    let visible = openedClusterId.flatMap { isReady($0) ? $0 : nil }
+    // Like `ClusterFrameHandler`: a cluster that stops being ready stays announced, as the view
+    // stays; only leaving the view or opening another cluster that is not ready sends `null`.
+    let visible: String?
+    if let opened = openedClusterId {
+      visible = opened == announcedCluster || isReady(opened) ? opened : nil
+    } else {
+      visible = nil
+    }
     guard visible != announcedCluster else { return }
     var payloads: [JSONValue] = []
     if announcedCluster != nil, visible != nil { payloads.append(.null) }

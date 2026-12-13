@@ -80,10 +80,19 @@ import Testing
     await waitUntil { !visible(messaging).isEmpty }
     #expect(visible(messaging) == [.string("c1")])
 
+    // The cluster that stops being ready stays announced: the view stays.
+    messaging.push(["clusterId": "c1", "state": Self.connecting], on: "cluster-state-sync")
+    await waitUntil { !frame.isReady("c1") }
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(visible(messaging) == [.string("c1")])
+
     // Leaving the cluster view says that none is visible.
     shell.navigator.navigate(to: .catalog())
     await waitUntil { visible(messaging).count == 2 }
     #expect(visible(messaging) == [.string("c1"), .null])
+
+    messaging.push(["clusterId": "c1", "state": Self.ready], on: "cluster-state-sync")
+    await waitUntil { frame.isReady("c1") }
 
     // Coming back sends the cluster again, with no repeat while it stays.
     shell.navigator.navigate(to: .cluster(id: "c1"))
