@@ -86,6 +86,8 @@ public final class ShellModel {
   private static let hotbarStoreName = "lens-hotbar-store"
   private static let userStoreName = "lens-user-store"
 
+  /// Counts the reloads. A page that keeps data of its own loads it again when this changes.
+  public private(set) var reloadCount = 0
   @ObservationIgnored private var hotbarSync: CoreStoreSync?
   @ObservationIgnored private var userStoreSync: CoreStoreSync?
   @ObservationIgnored private var lastRoute: ShellRoute?
@@ -152,6 +154,15 @@ public final class ShellModel {
       case .disconnected: disconnect()
       }
     }
+  }
+
+  /// Loads the data of the window again, as Reload of the Electron app does for its page: the
+  /// hotbars, the preferences and the catalog come from main again, and `reloadCount` changes for
+  /// the pages that hold data of their own.
+  public func reload() {
+    reloadCount += 1
+    guard let messaging else { return }
+    Task { await connect(to: messaging) }
   }
 
   public func disconnect() {
