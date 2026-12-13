@@ -123,6 +123,16 @@ final class Applied {
     #expect(messaging.sent.first?.payload == ["v": 3])
   }
 
+  @Test func aChangeBackToTheLoadedStateStillReachesMain() async throws {
+    messaging.answer(
+      "core-persistent-storage-state lens-hotbar-store", with: ["callWasSuccessful": true, "response": ["v": 1]])
+    let sync = makeSync()
+    try await sync.start()
+    try await sync.send(["v": 2])
+    try await sync.send(["v": 1])
+    #expect(messaging.sent.map(\.payload) == [["v": 2], ["v": 1]])
+  }
+
   @Test func followsTheChangesOfMain() async throws {
     messaging.answer(
       "core-persistent-storage-state lens-hotbar-store", with: ["callWasSuccessful": true, "response": ["v": 1]])
