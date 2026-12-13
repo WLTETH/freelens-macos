@@ -27,7 +27,9 @@ public final class ClusterFeature {
   /// cluster to the features that show them.
   public func install() {
     shell.pageProviders.insert(ClusterPageProvider(frame: frame), at: 0)
-    frame.openEntitySettings = { [weak shell] id, _ in shell?.navigator.navigate(to: .entitySettings(entityId: id)) }
+    frame.openEntitySettings = { [weak shell] id, tab in
+      shell?.navigator.navigate(to: .entitySettings(entityId: id, tab: tab))
+    }
     frame.attach(to: shell)
   }
 

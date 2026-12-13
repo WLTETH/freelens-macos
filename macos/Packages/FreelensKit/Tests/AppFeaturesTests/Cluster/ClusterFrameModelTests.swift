@@ -103,6 +103,14 @@ import Testing
     frame.disconnect()
   }
 
+  @Test func manageProxySettingsOpensTheProxyTab() {
+    let shell = Self.shell(open: "c1")
+    let feature = ClusterFeature(shell: shell, defaults: Self.defaults())
+    feature.install()
+    feature.frame.openEntitySettings("c1", "proxy")
+    #expect(shell.navigator.current == .entitySettings(entityId: "c1", tab: "proxy"))
+  }
+
   @Test func loadsTheStatesOfTheClusters() async {
     let messaging = Self.sidecar(states: [["clusterId": "c1", "state": Self.ready]])
     let frame = ClusterFrameModel(defaults: Self.defaults())

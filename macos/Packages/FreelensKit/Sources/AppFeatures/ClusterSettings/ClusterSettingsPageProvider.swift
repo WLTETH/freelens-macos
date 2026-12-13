@@ -33,10 +33,11 @@ public final class ClusterSettingsPageProvider: ShellPageProvider {
   }
 
   public func content(for route: ShellRoute, model: ShellModel) -> AnyView? {
-    guard case .entitySettings(let entityId) = route else { return nil }
+    guard case .entitySettings(let entityId, let tab) = route else { return nil }
     return AnyView(
-      EntitySettingsView(model: model, entityId: entityId, tabs: tabs, actions: actions, store: store)
-        // Another entity starts afresh: first tab, no typed text.
-        .id(entityId))
+      EntitySettingsView(
+        model: model, entityId: entityId, tab: tab, tabs: tabs, actions: actions, store: store)
+        // Another entity starts afresh: first tab, no typed text. Another requested tab does too.
+        .id("\(entityId)/\(tab ?? "")"))
   }
 }
