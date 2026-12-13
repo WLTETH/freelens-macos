@@ -4,6 +4,7 @@
  */
 
 import AppKit
+import Observation
 import SidecarClient
 import Synchronization
 import Testing
@@ -268,5 +269,82 @@ final class MenuFakeMessaging: ShellMessaging {
     let close = ApplicationMenuLayout.closeItem(in: children)
     #expect(close?.label == "Close Window")
     #expect(ElectronAccelerator(close?.shortcut ?? "")?.modifiers == [.shift, .command])
+  }
+}
+
+@MainActor
+@Suite struct MenuSlotTests {
+  static let payload: JSONValue = [
+    ["kind": "submenu", "id": "file", "label": "File", "children": [
+      ["kind": "action", "id": "add-cluster", "label": "Add Cluster", "shortcut": "CmdOrCtrl+Shift+A"],
+      ["kind": "os-action", "role": "close", "label": "Close Window", "shortcut": "Shift+Cmd+W"],
+    ]],
+    ["kind": "submenu", "id": "mac", "label": "Freelens", "children": [
+      ["kind": "action", "id": "about", "label": "About Freelens"],
+      ["kind": "action", "id": "navigate-to-preferences", "label": "Preferences", "shortcut": "CmdOrCtrl+,"],
+      ["kind": "action", "id": "navigate-to-extensions", "label": "Extensions"],
+      ["kind": "action", "id": "quit", "label": "Quit"],
+    ]],
+  ]
+
+  @Test func theFileMenuHasItsItemsOnceTheyArrive() {
+    let model = ApplicationMenuModel()
+    #expect(MenuSlot.file.items(in: model).isEmpty)
+    model.apply(Self.payload)
+    #expect(MenuSlot.file.items(in: model).count == 1)
+    #expect(ApplicationMenuLayout.closeItem(in: model.items(inMenu: "file"))?.shortcut == "Shift+Cmd+W")
+  }
+
+  @Test func aSlotIsTrackedSoTheMenuShowsTheItemsThatArriveLater() async {
+    let model = ApplicationMenuModel()
+    let changed = Mutex(false)
+    withObservationTracking {
+      _ = MenuSlot.file.items(in: model)
+    } onChange: {
+      changed.withLock { $0 = true }
+    }
+    model.apply(Self.payload)
+    await waitUntil { changed.withLock { $0 } }
+    #expect(changed.withLock { $0 })
+  }
+
+  @Test func preferencesBelongToTheSettingsWindow() {
+    let model = ApplicationMenuModel()
+    model.apply(Self.payload)
+    let extras = MenuSlot.appExtras.items(in: model).compactMap { item -> String? in
+      if case .action(let id, _, _, _) = item { id } else { nil }
+    }
+    #expect(extras == ["navigate-to-extensions"])
+  }
+}
+
+@MainActor
+@Suite struct WindowOpenerTests {
+  @Test func opensTheWindowOnlyWhenNoneIsOpen() {
+    var windows = false
+    var activated = 0
+    var opened = 0
+    let opener = WindowOpener(hasWindow: { windows }, activate: { activated += 1 })
+    opener.open = { opened += 1 }
+    opener.show()
+    #expect(opened == 1 && activated == 1)
+    windows = true
+    opener.show()
+    #expect(opened == 1 && activated == 2)
+  }
+
+  @Test func aNavigationShowsTheWindowFirst() async {
+    let messaging = MenuFakeMessaging()
+    let navigator = Navigator()
+    var shownAt: ShellRoute?
+    let opener = WindowOpener(hasWindow: { true }, activate: { shownAt = navigator.current })
+    let navigation = SidecarNavigation(navigator: navigator, windowOpener: opener)
+    navigation.connect(to: messaging)
+    await waitUntil { messaging.state.withLock { $0.streams["navigate"] != nil } }
+    messaging.push(["url": "/catalog"], on: "navigate")
+    await waitUntil { navigator.current == .catalog() }
+    #expect(shownAt == .welcome)
+    #expect(navigator.current == .catalog())
+    navigation.disconnect()
   }
 }

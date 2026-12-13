@@ -52,6 +52,10 @@ public indirect enum ApplicationMenuItem: Equatable, Sendable {
 
 /// The shape of the items of a menu in the native app.
 public enum ApplicationMenuLayout {
+  /// The items of the sidecar that the native app has in another place: the Settings window of the
+  /// app owns Preferences and its shortcut Cmd+, as the system names it.
+  static let nativeOwnedIDs: Set<String> = ["navigate-to-preferences"]
+
   /// The items to show in a native menu. The system menus have the actions of the Electron
   /// roles (Undo, Cut, Hide, Close and the others), so the roles are left out. A hidden item is
   /// left out as well. Separators that would lead, trail or repeat are dropped.
@@ -60,6 +64,7 @@ public enum ApplicationMenuLayout {
     for item in items {
       switch item {
       case .osAction: continue
+      case .action(let id, _, _, _) where nativeOwnedIDs.contains(id): continue
       case .action(_, _, _, let hidden) where hidden: continue
       case .separator:
         if let last = result.last, !last.isSeparator { result.append(item) }
