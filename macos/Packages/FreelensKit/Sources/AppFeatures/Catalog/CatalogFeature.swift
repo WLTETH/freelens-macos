@@ -77,11 +77,11 @@ public final class CatalogFeature {
 
   // MARK: Entities
 
-  /// The entities the catalog shows for `category`, or all of them for Browse All.
+  /// The entities the catalog shows for `category`, or all of them for Browse All, in the order
+  /// main sends them.
   public func entities(in category: CatalogCategory?) -> [CatalogEntitySummary] {
-    let all = registry.filteredEntities(shell.entities.values)
-    let shown = category.map { category in all.filter(category.reads) } ?? all
-    return shown.sorted { $0.uid < $1.uid }
+    let all = registry.filteredEntities(shell.orderedEntities)
+    return category.map { category in all.filter(category.reads) } ?? all
   }
 
   /// Opens an entity, as `catalogEntityRegistry.onRun` does.
