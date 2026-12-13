@@ -34,7 +34,9 @@ public struct UserPreferencesAccess {
   /// Stores the hidden columns. No hidden column at all is stored as no value.
   public func setHiddenColumns(_ hidden: HiddenColumns) {
     guard let data = try? JSONEncoder().encode(hidden), let value = try? JSONValue.parse(data) else { return }
-    setPreference("hiddenTableColumns", to: value.arrayValue?.isEmpty == true ? nil : value)
+    // `JSONValue` takes `nil` as JSON null, so the absent value is spelled out.
+    let stored: JSONValue? = value.arrayValue?.isEmpty == true ? .none : .some(value)
+    setPreference("hiddenTableColumns", to: stored)
   }
 
   /// The saved order of the top-level items of the cluster sidebar, `preferences.clusterPageMenuOrder`.
@@ -76,7 +78,7 @@ public struct UserPreferencesAccess {
       }
     let value: JSONValue? =
       isDefault
-      ? nil
+      ? .none
       : .array(
         entries.map { entry in
           var members = entry.value.objectValue ?? [:]

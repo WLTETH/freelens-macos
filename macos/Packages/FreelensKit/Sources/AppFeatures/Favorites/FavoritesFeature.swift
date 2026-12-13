@@ -51,7 +51,8 @@ public final class FavoritesFeature {
   /// The items of the sidebar with the Favorites group: Overview, then a copy of each pinned item
   /// that the sidebar has, which opens the same page, by the order of the favorites.
   func withFavorites(_ items: [SidebarItemRegistration]) -> [SidebarItemRegistration] {
-    let natural = items.filter { !$0.id.hasPrefix(FavoritesStore.clonePrefix) && $0.id != FavoritesStore.sidebarItemId }
+    let own: Set<String> = [FavoritesStore.sidebarItemId, Self.overviewItemId]
+    let natural = items.filter { !$0.id.hasPrefix(FavoritesStore.clonePrefix) && !own.contains($0.id) }
     let route = shell.navigator.current
     let order = UserPreferencesAccess(store: userStore).clusterPageMenuOrder
     var result = natural
