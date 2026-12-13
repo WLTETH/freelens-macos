@@ -11,11 +11,13 @@ import applicationMenuClickChannelInjectable from "./application-menu-click-chan
 import catalogEntitiesChannelInjectable from "./catalog-entities-channel.injectable";
 import controlChannelHandlersInjectable from "./control-channel-handlers.injectable";
 import ipcMainInvokeHandlersInjectable from "./ipc-main-invoke-handlers.injectable";
+import killSidecarGroupInjectable from "./kill-sidecar-group.injectable";
 import nativeBridgeServerInjectable from "./native-bridge-server.injectable";
 import recordIpcMainInvokeHandlersInjectable from "./record-ipc-main-invoke-handlers.injectable";
 import sentMessageTapInjectable from "./sent-message-tap.injectable";
 import sidecarLifetimeInjectable from "./sidecar-lifetime.injectable";
 import startNativeBridgeInjectable from "./start-native-bridge.injectable";
+import startSidecarWatchdogInjectable from "./start-sidecar-watchdog.injectable";
 import stopNativeBridgeInjectable from "./stop-native-bridge.injectable";
 import stopShellSessionsInjectable from "./stop-shell-sessions.injectable";
 import tapSentMessagesInjectable from "./tap-sent-messages.injectable";
@@ -52,6 +54,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
     /* Ignore duplicate registration */
   }
   try {
+    di.register(killSidecarGroupInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
     di.register(nativeBridgeServerInjectable);
   } catch (e) {
     /* Ignore duplicate registration */
@@ -73,6 +80,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
   }
   try {
     di.register(startNativeBridgeInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    di.register(startSidecarWatchdogInjectable);
   } catch (e) {
     /* Ignore duplicate registration */
   }

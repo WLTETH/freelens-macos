@@ -21,6 +21,13 @@ import Testing
   final class Connector: Sendable {
     let transports = Mutex<[MemoryTransport]>([])
     let failure = Mutex<SidecarClientError?>(nil)
+    /// Whether the sidecars answer `ping` with `pong`, as a sidecar with a free main loop does.
+    let answersPings: Bool
+    let pings = Mutex(0)
+
+    init(answersPings: Bool = false) {
+      self.answersPings = answersPings
+    }
 
     var connect: SidecarSupervisor.Connector {
       { [self] _, client in
@@ -28,7 +35,17 @@ import Testing
         let transport = MemoryTransport()
         try await transport.deliver(fixture: "ready.json")
         transports.withLock { $0.append(transport) }
-        return try await ControlChannel.open(transport: transport, client: client)
+        let channel = try await ControlChannel.open(transport: transport, client: client)
+        if answersPings {
+          Task { [self] in
+            for await text in transport.sent {
+              guard case .ping(let nonce) = try? Frame.decode(text) else { continue }
+              pings.withLock { $0 += 1 }
+              await transport.deliver(Frame.pong(nonce: nonce).encoded())
+            }
+          }
+        }
+        return channel
       }
     }
   }
@@ -138,6 +155,54 @@ import Testing
     await supervisor.stop()
   }
 
+  @Test func restartsASidecarThatStopsAnsweringPings() async throws {
+    // The memory transport never answers a ping, as a sidecar with a blocked main loop.
+    let connector = Connector()
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(Self.runningSidecar), client: Self.client, restartPolicy: Self.quickRestarts,
+      heartbeat: Heartbeat(interval: .milliseconds(50), timeout: .milliseconds(100)), connector: connector.connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor, until: Self.isRunningState)
+    let first = try #require(await supervisor.currentConnection)
+
+    let seen = try await Self.states(of: supervisor) { state in
+      if case .waitingToRestart = state { true } else { false }
+    }
+    #expect(Self.label(seen.last!) == "restart 1 after timeout")
+
+    for _ in 0..<150 where isRunning(first.pid) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(!isRunning(first.pid))
+    #expect(await first.channel.isClosed)
+    await supervisor.stop()
+  }
+
+  @Test func keepsASidecarThatAnswersPings() async throws {
+    let connector = Connector(answersPings: true)
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(Self.runningSidecar), client: Self.client, restartPolicy: Self.quickRestarts,
+      heartbeat: Heartbeat(interval: .milliseconds(30), timeout: .seconds(2)), connector: connector.connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor, until: Self.isRunningState)
+    let first = try #require(await supervisor.currentConnection)
+
+    for _ in 0..<250 where connector.pings.withLock({ $0 }) < 5 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+
+    #expect(connector.pings.withLock { $0 } >= 5)
+    #expect(await supervisor.currentConnection === first)
+    #expect(Self.isRunningState(await supervisor.state))
+    await supervisor.stop()
+  }
+
+  @Test func pingsEveryTenSecondsWithAFiveSecondTimeout() {
+    #expect(Heartbeat() == Heartbeat(interval: .seconds(10), timeout: .seconds(5)))
+  }
+
   @Test func givesUpAfterTooManyRestarts() async throws {
     let supervisor = SidecarSupervisor(
       launch: fakeSidecar("exit 2"), client: Self.client, restartPolicy: Self.quickRestarts,
@@ -160,6 +225,88 @@ import Testing
       if case .failed = state { true } else { false }
     }
     #expect(retried.map(Self.label).filter { $0.hasPrefix("starting") }.count == 4)
+  }
+
+  @Test func doesNotRestartASidecarThatFindsAnotherFreelensRunning() async throws {
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar("exit \(SidecarClientError.alreadyRunningExitCode)"), client: Self.client,
+      restartPolicy: Self.quickRestarts, connector: Connector().connect)
+
+    await supervisor.start()
+    let seen = try await Self.states(of: supervisor) { state in
+      if case .failed = state { true } else { false }
+    }
+
+    #expect(seen.map(Self.label).filter { $0 != "idle" } == ["starting 0", "failed alreadyRunning"])
+    #expect(SidecarClientError.alreadyRunningExitCode == 75)
+  }
+
+  @Test func restartsASidecarThatIsKilledWithTheSameNumber() {
+    // Signal 75 is not the exit code 75.
+    #expect(!SidecarSupervisor.isAlreadyRunning(.sidecarExited(status: 75)))
+    #expect(SidecarSupervisor.isAlreadyRunning(.sidecarExited(status: 75 << 8)))
+    #expect(!SidecarSupervisor.isAlreadyRunning(.sidecarExited(status: 1 << 8)))
+    #expect(!SidecarSupervisor.isAlreadyRunning(.timeout))
+  }
+
+  @Test func stopsAfterGivingUp() async throws {
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar("exit 2"), client: Self.client, restartPolicy: RestartPolicy(maxRestarts: 0),
+      connector: Connector().connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor) { state in
+      if case .failed = state { true } else { false }
+    }
+
+    await supervisor.stop()
+    #expect(Self.label(await supervisor.state) == "stopped")
+  }
+
+  @Test func publishesStoppedOnlyAfterASidecarThatIsStillStartingExited() async throws {
+    let marker = FileManager.default.temporaryDirectory.appending(path: "sidecar-starting-\(UUID().uuidString).pid")
+    defer { try? FileManager.default.removeItem(at: marker) }
+
+    // On SIGTERM the sidecar closes the handshake pipe at once, but exits only 0.5 seconds later.
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(
+        "trap 'exec 3>&-; sleep 0.5; exit 0' TERM; echo $$ > '\(marker.path)'; sleep 30 & wait"),
+      client: Self.client, connector: Connector().connect)
+
+    await supervisor.start()
+    var pid: pid_t?
+    let deadline = ContinuousClock.now + .seconds(10)
+    while pid == nil, ContinuousClock.now < deadline {
+      pid = (try? String(contentsOf: marker, encoding: .utf8)).flatMap {
+        pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
+      }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    let sidecar = try #require(pid)
+
+    await supervisor.stop()
+
+    #expect(Self.label(await supervisor.state) == "stopped")
+    #expect(!isRunning(sidecar))
+  }
+
+  @Test func repliesToTheQuitOnlyAfterTheSidecarExited() async throws {
+    let connector = Connector()
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(Self.runningSidecar), client: Self.client, connector: connector.connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor, until: Self.isRunningState)
+    let connection = try #require(await supervisor.currentConnection)
+
+    let (replies, continuation) = AsyncStream<Bool>.makeStream()
+    supervisor.stopBeforeQuit {
+      continuation.yield(!isRunning(connection.pid))
+    }
+
+    var iterator = replies.makeAsyncIterator()
+    #expect(await iterator.next() == true)
+    #expect(Self.label(await supervisor.state) == "stopped")
   }
 
   @Test func restartsWhenTheConnectionIsRefused() async throws {

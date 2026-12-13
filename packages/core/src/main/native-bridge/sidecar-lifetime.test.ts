@@ -10,7 +10,13 @@ import electronAppInjectable from "../electron-app/electron-app.injectable";
 import { getDiForUnitTesting } from "../getDiForUnitTesting";
 import shellSessionProcessesInjectable from "../shell-session/processes.injectable";
 import isHeadlessSidecarInjectable from "../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
-import sidecarLifetimeInjectable, { forcedExitDelay, parentCheckInterval } from "./sidecar-lifetime.injectable";
+import killSidecarGroupInjectable from "./kill-sidecar-group.injectable";
+import sidecarLifetimeInjectable, {
+  forcedExitDelay,
+  parentCheckInterval,
+  watchdogExitDelay,
+} from "./sidecar-lifetime.injectable";
+import startSidecarWatchdogInjectable from "./start-sidecar-watchdog.injectable";
 import stopShellSessionsInjectable from "./stop-shell-sessions.injectable";
 
 import type { DiContainer } from "@ogre-tools/injectable";
@@ -21,6 +27,8 @@ describe("the lifetime of the headless sidecar", () => {
   let di: DiContainer;
   let app: EventEmitter & { quit: Mock; exit: Mock };
   let stopShellSessions: Mock;
+  let killSidecarGroup: Mock;
+  let startSidecarWatchdog: Mock;
   let parentProcessId: number;
 
   beforeEach(() => {
@@ -33,10 +41,14 @@ describe("the lifetime of the headless sidecar", () => {
       exit: vi.fn(),
     });
     stopShellSessions = vi.fn();
+    killSidecarGroup = vi.fn();
+    startSidecarWatchdog = vi.fn(() => new EventEmitter());
     parentProcessId = 4242;
 
     di.override(electronAppInjectable, () => app as never);
     di.override(stopShellSessionsInjectable, () => stopShellSessions);
+    di.override(killSidecarGroupInjectable, () => killSidecarGroup);
+    di.override(startSidecarWatchdogInjectable, () => startSidecarWatchdog);
     di.override(
       loggerInjectionToken,
       () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }) as never,
@@ -61,6 +73,8 @@ describe("the lifetime of the headless sidecar", () => {
     expect(stopShellSessions).not.toHaveBeenCalled();
     expect(app.quit).not.toHaveBeenCalled();
     expect(app.exit).not.toHaveBeenCalled();
+    expect(killSidecarGroup).not.toHaveBeenCalled();
+    expect(startSidecarWatchdog).not.toHaveBeenCalled();
   });
 
   describe("in the headless sidecar", () => {
@@ -85,15 +99,38 @@ describe("the lifetime of the headless sidecar", () => {
       expect(app.quit).not.toHaveBeenCalled();
     });
 
-    it("exits anyway when the quit hangs", () => {
+    it("ends its process group, with the proxies and port forwards, when the quit hangs", () => {
       di.inject(sidecarLifetimeInjectable).run();
       app.emit("before-quit");
 
       vi.advanceTimersByTime(forcedExitDelay - 1);
-      expect(app.exit).not.toHaveBeenCalled();
+      expect(killSidecarGroup).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(1);
-      expect(app.exit).toHaveBeenCalledWith(0);
+      expect(killSidecarGroup).toHaveBeenCalledTimes(1);
+      expect(app.exit).not.toHaveBeenCalled();
+    });
+
+    it("starts the watchdog thread with the parent process, after the forced exit", () => {
+      di.inject(sidecarLifetimeInjectable).run();
+
+      expect(startSidecarWatchdog).toHaveBeenCalledWith({
+        parent: 4242,
+        checkInterval: parentCheckInterval,
+        exitDelay: watchdogExitDelay,
+      });
+      expect(watchdogExitDelay).toBeGreaterThan(forcedExitDelay);
+    });
+
+    it("keeps running when the watchdog thread cannot start", () => {
+      startSidecarWatchdog.mockImplementation(() => {
+        throw new Error("no threads");
+      });
+
+      expect(() => di.inject(sidecarLifetimeInjectable).run()).not.toThrow();
+
+      app.emit("before-quit");
+      expect(stopShellSessions).toHaveBeenCalledTimes(1);
     });
 
     it("exits before the native app sends SIGKILL", () => {
@@ -134,7 +171,7 @@ describe("the lifetime of the headless sidecar", () => {
       parentProcessId = 1;
       vi.advanceTimersByTime(parentCheckInterval + forcedExitDelay);
 
-      expect(app.exit).toHaveBeenCalledWith(0);
+      expect(killSidecarGroup).toHaveBeenCalledTimes(1);
     });
 
     it("does not quit again for the parent check while a quit is in progress", () => {

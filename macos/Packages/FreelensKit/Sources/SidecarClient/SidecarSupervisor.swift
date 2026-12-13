@@ -43,8 +43,22 @@ public struct RestartPolicy: Sendable, Hashable {
   }
 }
 
+/// How the supervisor checks that a running sidecar still answers.
+public struct Heartbeat: Sendable, Hashable {
+  /// The time between two pings.
+  public var interval: Duration
+  /// How long the sidecar has to answer a ping. Without an answer, the supervisor stops the
+  /// sidecar and starts it again.
+  public var timeout: Duration
+
+  public init(interval: Duration = .seconds(10), timeout: Duration = .seconds(5)) {
+    self.interval = interval
+    self.timeout = timeout
+  }
+}
+
 /// Starts the sidecar, connects to it, and starts it again when it crashes or its
-/// control channel closes.
+/// control channel closes, or when it stops answering pings.
 public actor SidecarSupervisor {
   public enum State: Sendable {
     case idle
@@ -52,7 +66,7 @@ public actor SidecarSupervisor {
     case starting(attempt: Int)
     case running(SidecarConnection)
     case waitingToRestart(attempt: Int, reason: SidecarClientError, delay: Duration)
-    /// Gave up after too many restarts.
+    /// Gave up after too many restarts, or at once with `alreadyRunning`.
     case failed(SidecarClientError)
     case stopped
   }
@@ -71,6 +85,7 @@ public actor SidecarSupervisor {
   private let launch: SidecarLaunchConfiguration
   private let client: ControlChannel.ClientInfo
   private let policy: RestartPolicy
+  private let heartbeat: Heartbeat
   private let connector: Connector
   private var observers: [UUID: AsyncStream<State>.Continuation] = [:]
   private var runTask: Task<Void, Never>?
@@ -81,11 +96,12 @@ public actor SidecarSupervisor {
 
   public init(
     launch: SidecarLaunchConfiguration, client: ControlChannel.ClientInfo, restartPolicy: RestartPolicy = .init(),
-    connector: @escaping Connector = SidecarSupervisor.defaultConnector
+    heartbeat: Heartbeat = .init(), connector: @escaping Connector = SidecarSupervisor.defaultConnector
   ) {
     self.launch = launch
     self.client = client
     self.policy = restartPolicy
+    self.heartbeat = heartbeat
     self.connector = connector
   }
 
@@ -112,9 +128,13 @@ public actor SidecarSupervisor {
     runTask = Task { await self.run() }
   }
 
-  /// Closes the channel, stops the sidecar and waits until it exited.
+  /// Closes the channel, stops the sidecar and waits until it exited. After `failed`, when
+  /// nothing runs, only moves to `stopped`.
   public func stop() async {
-    guard let runTask else { return }
+    guard let runTask else {
+      if case .failed = state { set(.stopped) }
+      return
+    }
     stopping = true
     runTask.cancel()
     await connection?.channel.close()
@@ -122,6 +142,15 @@ public actor SidecarSupervisor {
     await runTask.value
     self.runTask = nil
     set(.stopped)
+  }
+
+  /// For the quit of the app, which cannot wait: returns at once, stops the sidecar in a task of
+  /// its own, and calls `reply` once the sidecar exited.
+  public nonisolated func stopBeforeQuit(reply: @escaping @Sendable () async -> Void) {
+    Task {
+      await stop()
+      await reply()
+    }
   }
 
   private func run() async {
@@ -132,6 +161,13 @@ public actor SidecarSupervisor {
       let reason = await runOnce()
 
       guard !stopping else { break }
+
+      guard !Self.isAlreadyRunning(reason) else {
+        // A restart meets the same lock; the user has to quit the other Freelens.
+        runTask = nil
+        set(.failed(.alreadyRunning))
+        return
+      }
 
       let now = ContinuousClock.now
       restarts = restarts.filter { now - $0 < policy.window }
@@ -183,7 +219,10 @@ public actor SidecarSupervisor {
     let reason = await withTaskGroup(of: SidecarClientError.self) { group in
       group.addTask { .sidecarExited(status: await launched.waitForExit()) }
       group.addTask { await channel.waitUntilClosed() }
+      group.addTask { [heartbeat] in await Self.beat(channel, heartbeat) }
       let first = await group.next()!
+      // Ends the heartbeat; the other two end with the channel and the process.
+      group.cancelAll()
       // A sidecar without its channel is of no use; stop it and wait for both to end.
       await channel.close()
       launched.terminate()
@@ -195,6 +234,30 @@ public actor SidecarSupervisor {
     connection = nil
     process = nil
     return reason
+  }
+
+  /// Pings the sidecar until a ping fails, and returns why. A sidecar whose main loop is
+  /// blocked keeps its socket open but does not answer: that is a `timeout`.
+  private static func beat(_ channel: ControlChannel, _ heartbeat: Heartbeat) async -> SidecarClientError {
+    while true {
+      do {
+        try await Task.sleep(for: heartbeat.interval)
+      } catch {
+        return .closed(code: nil)
+      }
+
+      do {
+        try await channel.ping(timeout: heartbeat.timeout)
+      } catch {
+        return error as? SidecarClientError ?? .closed(code: nil)
+      }
+    }
+  }
+
+  /// Whether the sidecar exited because another Freelens holds the lock of its data.
+  static func isAlreadyRunning(_ reason: SidecarClientError) -> Bool {
+    guard case .sidecarExited(let status) = reason else { return false }
+    return status & 0x7F == 0 && (status >> 8) & 0xFF == SidecarClientError.alreadyRunningExitCode
   }
 
   private static func clientError(_ error: Error) -> SidecarClientError {

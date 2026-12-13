@@ -113,16 +113,25 @@ public final class SidecarProcess: Sendable {
         throw SidecarClientError.invalidHandshake(error)
       }
     } catch SidecarClientError.closed {
-      // The pipe closed without a handshake, most likely because the sidecar exited.
-      if let status = try? await withDeadline(.seconds(1), { await process.waitForExit() }) {
+      // The pipe closed without a handshake, most likely because the sidecar exited. A
+      // cancelled caller still waits: the sidecar may take a moment to exit after SIGTERM.
+      let wait = Task { try await withDeadline(.seconds(1), { await process.waitForExit() }) }
+      if let status = try? await wait.value {
         throw SidecarClientError.sidecarExited(status: status)
       }
-      process.terminate()
+      await process.terminateAndWait()
       throw SidecarClientError.handshakeFailed("The sidecar closed the handshake pipe without a handshake")
     } catch {
-      process.terminate()
+      await process.terminateAndWait()
       throw error
     }
+  }
+
+  /// Stops the sidecar and waits until it exited, also when the caller is cancelled, so that
+  /// a failed launch never leaves a sidecar behind.
+  private func terminateAndWait() async {
+    terminate()
+    _ = await waitForExit()
   }
 
   /// The raw `waitpid` status, once the process exited.
@@ -143,13 +152,24 @@ public final class SidecarProcess: Sendable {
   /// period if the sidecar is still running. Once the sidecar exited, the exit watcher
   /// stops the rest of its group.
   public func terminate() {
-    guard exitStatus == nil else { return }
-    signalGroup(SIGTERM)
+    guard signalGroupWhileRunning(SIGTERM) else { return }
 
     let gracePeriod = gracePeriod
     Task { [self] in
       try? await Task.sleep(for: gracePeriod)
-      if exitStatus == nil { signalGroup(SIGKILL) }
+      signalGroupWhileRunning(SIGKILL)
+    }
+  }
+
+  /// Signals the group unless the exit is recorded. The check and the signal hold the lock that
+  /// `recordExit` reaps under, so a signal never reaches a reaped process ID that the system
+  /// may have given to another process.
+  @discardableResult
+  private func signalGroupWhileRunning(_ signal: Int32) -> Bool {
+    exitState.withLock { state in
+      guard state.status == nil else { return false }
+      signalGroup(signal)
+      return true
     }
   }
 
@@ -174,12 +194,8 @@ public final class SidecarProcess: Sendable {
       // Without other members nothing can join the group any more: reap at once, so
       // that the process is gone when the waiters hear of the exit.
       let leftChildren = Self.groupHasOtherMembers(pid)
-      if !leftChildren { Self.reap(pid) }
-
-      let waiters = exitState.withLock { state in
-        state.status = status
-        defer { state.waiters = [] }
-        return state.waiters
+      let waiters = recordExit(status) {
+        if !leftChildren { Self.reap(pid) }
       }
       for waiter in waiters { waiter.resume(returning: status) }
 
@@ -195,6 +211,17 @@ public final class SidecarProcess: Sendable {
     }
     thread.name = "SidecarProcess.waitpid"
     thread.start()
+  }
+
+  /// Records the exit status, then runs `reap`, under the lock that `terminate` signals under,
+  /// and returns the waiters to resume.
+  func recordExit(_ status: Int32, reap: () -> Void) -> [CheckedContinuation<Int32, Never>] {
+    exitState.withLock { state in
+      state.status = status
+      reap()
+      defer { state.waiters = [] }
+      return state.waiters
+    }
   }
 
   private static func reap(_ pid: pid_t) {

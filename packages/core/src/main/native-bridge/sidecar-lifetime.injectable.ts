@@ -8,6 +8,8 @@ import { loggerInjectionToken } from "@freelensapp/logger";
 import { getInjectable } from "@ogre-tools/injectable";
 import electronAppInjectable from "../electron-app/electron-app.injectable";
 import isHeadlessSidecarInjectable from "../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
+import killSidecarGroupInjectable from "./kill-sidecar-group.injectable";
+import startSidecarWatchdogInjectable from "./start-sidecar-watchdog.injectable";
 import stopShellSessionsInjectable from "./stop-shell-sessions.injectable";
 
 /** How often the sidecar checks that the native app still runs. */
@@ -20,6 +22,13 @@ export const parentCheckInterval = 1000;
 export const forcedExitDelay = 4000;
 
 /**
+ * How long the watchdog thread waits after the native app is gone before it
+ * ends the process group of the sidecar. It is later than the forced exit, so
+ * that it acts only when the main loop is blocked.
+ */
+export const watchdogExitDelay = forcedExitDelay + 1000;
+
+/**
  * Ends the headless sidecar with the native app:
  *
  * - on every quit. Electron handles SIGTERM, SIGINT and SIGHUP itself and
@@ -30,7 +39,13 @@ export const forcedExitDelay = 4000;
  *   orphaned and its parent process changes. Then the sidecar quits itself.
  *
  * In both cases it stops the shells of the terminal, which left the process
- * group of the sidecar, and exits after `forcedExitDelay` if the quit hangs.
+ * group of the sidecar. If the quit hangs, it sends SIGKILL to its process
+ * group after `forcedExitDelay`, which also ends the Kubernetes proxies and
+ * the port forwards.
+ *
+ * The checks above run on the main loop. A watchdog thread checks the parent
+ * process too, and ends the process group `watchdogExitDelay` after the
+ * native app is gone, also when the main loop is blocked.
  */
 const sidecarLifetimeInjectable = getInjectable({
   id: "sidecar-lifetime",
@@ -44,6 +59,8 @@ const sidecarLifetimeInjectable = getInjectable({
       const app = di.inject(electronAppInjectable);
       const logger = di.inject(loggerInjectionToken);
       const stopShellSessions = di.inject(stopShellSessionsInjectable);
+      const killSidecarGroup = di.inject(killSidecarGroupInjectable);
+      const startSidecarWatchdog = di.inject(startSidecarWatchdogInjectable);
       let stopping = false;
 
       const stop = (reason: string) => {
@@ -54,7 +71,7 @@ const sidecarLifetimeInjectable = getInjectable({
         stopping = true;
         logger.info(`[SIDECAR]: stopping, ${reason}`);
         stopShellSessions();
-        setTimeout(() => app.exit(0), forcedExitDelay).unref();
+        setTimeout(() => killSidecarGroup(), forcedExitDelay).unref();
       };
 
       app.on("before-quit", () => stop("the application quits"));
@@ -70,6 +87,15 @@ const sidecarLifetimeInjectable = getInjectable({
       };
 
       const parent = process.ppid;
+
+      try {
+        startSidecarWatchdog({ parent, checkInterval: parentCheckInterval, exitDelay: watchdogExitDelay }).on(
+          "error",
+          (error) => logger.error("[SIDECAR]: the watchdog stopped", error),
+        );
+      } catch (error) {
+        logger.error("[SIDECAR]: cannot start the watchdog", error);
+      }
 
       // A parent of 1 means that the native app died before this check ran.
       if (parent === 1) {

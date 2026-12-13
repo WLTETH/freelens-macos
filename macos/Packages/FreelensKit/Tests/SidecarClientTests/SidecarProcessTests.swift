@@ -24,6 +24,17 @@ func isRunning(_ pid: pid_t) -> Bool {
   kill(pid, 0) == 0
 }
 
+/// Whether a process has `token` in its command line.
+func processesMatching(_ token: String) throws -> Bool {
+  let pgrep = Process()
+  pgrep.executableURL = URL(filePath: "/usr/bin/pgrep")
+  pgrep.arguments = ["-f", token]
+  pgrep.standardOutput = FileHandle.nullDevice
+  try pgrep.run()
+  pgrep.waitUntilExit()
+  return pgrep.terminationStatus == 0
+}
+
 @Suite struct SidecarProcessTests {
   @Test func readsTheHandshakeFromDescriptor3() async throws {
     let (process, handshake) = try await SidecarProcess.launch(
@@ -108,20 +119,22 @@ func isRunning(_ pid: pid_t) -> Bool {
   }
 
   @Test func timesOutAndStopsTheSidecar() async throws {
-    let marker = FileManager.default.temporaryDirectory.appending(path: "sidecar-\(UUID().uuidString).pid")
-    defer { try? FileManager.default.removeItem(at: marker) }
+    // The sidecar may not run its first command before the timeout, so it cannot report its
+    // pid. A token in the arguments of the shell, which stays (no `exec`), finds it from the
+    // moment it is spawned instead.
+    let token = "sidecar-timeout-\(UUID().uuidString)"
 
     await #expect(throws: SidecarClientError.timeout) {
       try await SidecarProcess.launch(
-        fakeSidecar("echo $$ > '\(marker.path)'; exec sleep 30", handshakeTimeout: .milliseconds(300)))
+        fakeSidecar(": \(token); sleep 30", handshakeTimeout: .milliseconds(300)))
     }
 
-    let pid = try #require(
-      pid_t(String(contentsOf: marker, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
-    for _ in 0..<50 where isRunning(pid) {
+    // `for … where` would run pgrep on every round; stop at the first round without a match.
+    let deadline = ContinuousClock.now + .seconds(5)
+    while try processesMatching(token), ContinuousClock.now < deadline {
       try await Task.sleep(for: .milliseconds(20))
     }
-    #expect(!isRunning(pid))
+    #expect(try !processesMatching(token))
   }
 
   @Test func refusesAnInvalidHandshake() async throws {
@@ -187,6 +200,35 @@ func isRunning(_ pid: pid_t) -> Bool {
       try await Task.sleep(for: .milliseconds(20))
     }
     #expect(!isRunning(child))
+  }
+
+  @Test func neverSignalsAfterTheExitIsRecorded() async throws {
+    let (process, _) = try await SidecarProcess.launch(
+      fakeSidecar(#"{ tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#))
+    defer { kill(process.pid, SIGKILL) }
+
+    // Play the exit watcher. While it reaps, the process ID may already belong to another
+    // process; a `terminate` in that moment must wait for the recorded status, and then not
+    // signal. Here the process still runs, so a signal would be seen.
+    Self.recordExitWhileTerminating(process)
+
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(isRunning(process.pid))
+    #expect(process.exitStatus == 0)
+  }
+
+  /// Records an exit of `process` and calls `terminate` on another thread while it reaps.
+  static func recordExitWhileTerminating(_ process: SidecarProcess) {
+    let terminated = DispatchSemaphore(value: 0)
+    var finishedWhileReaping = false
+    _ = process.recordExit(0) {
+      Thread {
+        process.terminate()
+        terminated.signal()
+      }.start()
+      finishedWhileReaping = terminated.wait(timeout: .now() + .milliseconds(300)) == .success
+    }
+    if !finishedWhileReaping { terminated.wait() }
   }
 
   @Test func reportsAMissingExecutable() async throws {

@@ -29,6 +29,15 @@ public enum SidecarClientError: Error, Sendable, Hashable {
   case invalidProxyPath(String)
   /// The sidecar wrote a pipe handshake that does not follow the protocol.
   case invalidHandshake(FrameDecodeError)
+  /// Another Freelens, such as the Electron app, uses the data of the sidecar. The
+  /// sidecar exited with `alreadyRunningExitCode`; starting it again does not help.
+  case alreadyRunning
+}
+
+extension SidecarClientError {
+  /// The exit code of a sidecar that found the lock of its data held by another Freelens.
+  /// `sidecarAlreadyRunningExitCode` of the sidecar has the same value.
+  public static let alreadyRunningExitCode: Int32 = 75
 }
 
 /// A WebSocket carrying text frames. The control channel uses it, so that tests can
