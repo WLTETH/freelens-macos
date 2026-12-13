@@ -38,13 +38,14 @@ struct ClusterSidebarView: View {
   let model: ShellModel
   let clusterId: String
   /// The items of the cluster that the app provides, before the ones that features and extensions
-  /// add to `ShellModel.clusterSidebarItems`.
-  var builtInItems: [SidebarItemRegistration] = []
+  /// add to `ShellModel.clusterSidebarItems`. It runs while the view builds, so that a change of
+  /// what it reads updates the sidebar.
+  var builtInItems: @MainActor () -> [SidebarItemRegistration] = { [] }
   @State private var selection: String?
   @State private var dropTarget: String?
 
   var body: some View {
-    let allNodes = SidebarTree.build(builtInItems + model.clusterSidebarItems)
+    let allNodes = SidebarTree.build(builtInItems() + model.clusterSidebarItems)
     let nodes = allNodes.filter(\.isShownInTree)
     let active = Self.activeLeaf(in: nodes) { model.sidebarStorage.isExpanded($0, in: clusterId) }
     VStack(spacing: 0) {

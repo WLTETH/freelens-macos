@@ -19,6 +19,12 @@ final class FakeMessaging: ShellMessaging {
     var streams: [String: AsyncThrowingStream<JSONValue, Error>.Continuation] = [:]
     var counts: [String: StreamCount] = [:]
     var beforeAnswer: (@Sendable () -> Void)?
+    var requests: [(channel: String, payload: JSONValue)] = []
+    var failing: Set<String> = []
+  }
+
+  struct RequestFailed: Error, CustomStringConvertible {
+    let description: String
   }
 
   /// How many messages were pushed into a stream, and how many times its reader asked for the
@@ -51,8 +57,24 @@ final class FakeMessaging: ShellMessaging {
     state.withLock { $0.sent }
   }
 
+  /// The requests the app made, in order.
+  var requests: [(channel: String, payload: JSONValue)] {
+    state.withLock { $0.requests }
+  }
+
+  /// Makes the requests on `channel` fail.
+  func fail(_ channel: String) {
+    state.withLock { _ = $0.failing.insert(channel) }
+  }
+
   func request(_ channel: String, payload: JSONValue) async throws -> JSONValue {
-    let (before, answer) = state.withLock { ($0.beforeAnswer, $0.answers["\(channel) \(payload.stringValue ?? "")"]) }
+    let (before, answer, fails) = state.withLock { state in
+      state.requests.append((channel, payload))
+      return (
+        state.beforeAnswer, state.answers["\(channel) \(payload.stringValue ?? "")"], state.failing.contains(channel)
+      )
+    }
+    if fails { throw RequestFailed(description: "request failed: \(channel)") }
     if let before {
       before()
       // Let the messages pushed before the answer arrive first: wait until each reader has taken
