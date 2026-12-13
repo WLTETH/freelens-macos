@@ -202,6 +202,35 @@ func processesMatching(_ token: String) throws -> Bool {
     #expect(!isRunning(child))
   }
 
+  @Test func neverSignalsAfterTheExitIsRecorded() async throws {
+    let (process, _) = try await SidecarProcess.launch(
+      fakeSidecar(#"{ tr -d '\n' < "$1"; echo; } >&3; exec 3>&-; exec sleep 30"#))
+    defer { kill(process.pid, SIGKILL) }
+
+    // Play the exit watcher. While it reaps, the process ID may already belong to another
+    // process; a `terminate` in that moment must wait for the recorded status, and then not
+    // signal. Here the process still runs, so a signal would be seen.
+    Self.recordExitWhileTerminating(process)
+
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(isRunning(process.pid))
+    #expect(process.exitStatus == 0)
+  }
+
+  /// Records an exit of `process` and calls `terminate` on another thread while it reaps.
+  static func recordExitWhileTerminating(_ process: SidecarProcess) {
+    let terminated = DispatchSemaphore(value: 0)
+    var finishedWhileReaping = false
+    _ = process.recordExit(0) {
+      Thread {
+        process.terminate()
+        terminated.signal()
+      }.start()
+      finishedWhileReaping = terminated.wait(timeout: .now() + .milliseconds(300)) == .success
+    }
+    if !finishedWhileReaping { terminated.wait() }
+  }
+
   @Test func reportsAMissingExecutable() async throws {
     let configuration = SidecarLaunchConfiguration(executableURL: URL(filePath: "/nonexistent/sidecar"))
 
