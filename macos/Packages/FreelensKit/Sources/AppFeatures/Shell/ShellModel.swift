@@ -43,6 +43,8 @@ public final class ShellModel {
   public var hotbarAutoHide = false
   /// The zoom of the window in percent, one of `ZoomSteps.steps`.
   public var zoom = ZoomSteps.default
+  /// Whether the menu bar extra shows (`showTrayIcon`, on unless the user turned it off).
+  public var showTrayIcon = true
 
   public var statusBarStatus: StatusBarStatus = .default
   public var statusBarItems: [StatusBarItem] = []
@@ -177,6 +179,7 @@ public final class ShellModel {
   func applyUserStore(_ json: JSONValue) {
     hotbarAutoHide = json["preferences"]?["hotbarAutoHide"] == .bool(true)
     zoom = ZoomSteps.stored(json["preferences"]?["zoom"]?.intValue)
+    showTrayIcon = json["preferences"]?["showTrayIcon"] != .bool(false)
   }
 
   func applyCatalog(_ payload: JSONValue) {

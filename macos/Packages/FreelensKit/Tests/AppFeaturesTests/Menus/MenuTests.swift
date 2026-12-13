@@ -1,0 +1,172 @@
+/**
+ * Copyright (c) Freelens Authors. All rights reserved.
+ * Licensed under MIT License. See LICENSE in root directory for more information.
+ */
+
+import SidecarClient
+import Synchronization
+import Testing
+
+@testable import AppFeatures
+
+/// A sidecar that records the requests and lets the test push items on a channel.
+final class MenuFakeMessaging: ShellMessaging {
+  struct State {
+    var requests: [(channel: String, payload: JSONValue)] = []
+    var streams: [String: AsyncThrowingStream<JSONValue, Error>.Continuation] = [:]
+  }
+
+  let state = Mutex(State())
+
+  func push(_ payload: JSONValue, on channel: String) {
+    _ = state.withLock { $0.streams[channel] }?.yield(payload)
+  }
+
+  func request(_ channel: String, payload: JSONValue) async throws -> JSONValue {
+    state.withLock { $0.requests.append((channel, payload)) }
+    return .null
+  }
+
+  func send(message channel: String, payload: JSONValue) async throws {}
+
+  func messages(on channel: String) async throws -> AsyncThrowingStream<JSONValue, Error> {
+    let (stream, continuation) = AsyncThrowingStream<JSONValue, Error>.makeStream()
+    state.withLock { $0.streams[channel] = continuation }
+    return stream
+  }
+}
+
+@Suite struct ElectronAcceleratorTests {
+  @Test func parsesModifiersAndKey() {
+    let accelerator = ElectronAccelerator("Shift+CmdOrCtrl+P")
+    #expect(accelerator?.key == "p")
+    #expect(accelerator?.modifiers == [.shift, .command])
+  }
+
+  @Test func parsesPunctuationAndNamedKeys() {
+    #expect(ElectronAccelerator("CmdOrCtrl+[")?.key == "[")
+    #expect(ElectronAccelerator("CmdOrCtrl+=")?.key == "=")
+    #expect(ElectronAccelerator("CmdOrCtrl++")?.key == "+")
+    #expect(ElectronAccelerator("CmdOrCtrl+Plus")?.key == "+")
+    #expect(ElectronAccelerator("CmdOrCtrl+numsub")?.key == "-")
+    #expect(ElectronAccelerator("Cmd+Q")?.modifiers == [.command])
+    #expect(ElectronAccelerator("Alt+F4")?.modifiers == [.option])
+  }
+
+  @Test func rejectsWhatItCannotShow() {
+    #expect(ElectronAccelerator("Cmd") == nil)
+    #expect(ElectronAccelerator("Cmd+Nope") == nil)
+    #expect(ElectronAccelerator("") == nil)
+  }
+}
+
+@Suite struct ApplicationMenuLayoutTests {
+  static let payload: JSONValue = [
+    [
+      "kind": "submenu", "id": "view", "label": "View",
+      "children": [
+        ["kind": "action", "id": "catalog", "label": "Catalog", "shortcut": "Shift+CmdOrCtrl+C"],
+        ["kind": "separator"],
+        ["kind": "os-action", "role": "toggleDevTools"],
+        ["kind": "separator"],
+        ["kind": "action", "id": "zoom-in", "label": "Zoom In", "shortcut": "CmdOrCtrl+Plus"],
+        ["kind": "action", "id": "zoom-in-numpad", "label": "Zoom In", "shortcut": "CmdOrCtrl+numadd", "visible": false],
+        ["kind": "action", "id": "zoom-in-equals", "label": "Zoom In", "shortcut": "CmdOrCtrl+=", "visible": false],
+        ["kind": "separator"],
+      ],
+    ]
+  ]
+
+  @Test func decodesTheMenus() {
+    let menus = ApplicationMenuItem.menus(from: Self.payload)
+    #expect(menus.count == 1)
+    guard case .submenu(_, "View", _, let children) = menus[0] else {
+      Issue.record("no submenu")
+      return
+    }
+    #expect(children.count == 8)
+  }
+
+  @Test func showsActionsWithoutDuplicateSeparators() {
+    let menus = ApplicationMenuItem.menus(from: Self.payload)
+    guard case .submenu(_, _, _, let children) = menus[0] else {
+      Issue.record("no submenu")
+      return
+    }
+    let shown = ApplicationMenuLayout.shown(children)
+    let ids = shown.map { item -> String in
+      switch item {
+      case .action(let id, _, _, _): id
+      case .separator: "-"
+      default: "?"
+      }
+    }
+    #expect(ids == ["catalog", "-", "zoom-in"])
+  }
+
+  @Test func keepsOnlyHiddenShortcutsThatNoShownItemHas() {
+    let hidden = ApplicationMenuLayout.hiddenShortcuts(in: ApplicationMenuItem.menus(from: Self.payload))
+    #expect(hidden.map(\.id) == ["zoom-in-equals"])
+  }
+}
+
+@MainActor
+@Suite struct MenuModelTests {
+  @Test func appliesTheMenuAndSendsClicks() async {
+    let messaging = MenuFakeMessaging()
+    let model = ApplicationMenuModel()
+    model.connect(to: messaging)
+    await waitUntil { messaging.state.withLock { $0.streams["application-menu"] != nil } }
+    messaging.push(ApplicationMenuLayoutTests.payload, on: "application-menu")
+    await waitUntil { !model.menus.isEmpty }
+    #expect(model.items(inMenu: "view").count == 8)
+    #expect(model.items(inMenu: "file").isEmpty)
+
+    model.click("catalog")
+    await waitUntil { messaging.state.withLock { !$0.requests.isEmpty } }
+    let request = messaging.state.withLock { $0.requests }
+    #expect(request.first?.channel == "application-menu:click")
+    #expect(request.first?.payload == ["id": "catalog"])
+
+    model.disconnect()
+    #expect(model.menus.isEmpty)
+  }
+
+  @Test func runsALocalActionInsteadOfTheSidecar() async {
+    let messaging = MenuFakeMessaging()
+    let model = ApplicationMenuModel()
+    var ran = false
+    model.localActions["go-back"] = { ran = true }
+    model.connect(to: messaging)
+    model.click("go-back")
+    #expect(ran)
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(messaging.state.withLock { $0.requests.isEmpty })
+  }
+
+  @Test func trayItemsFormATreeAndDisabledItemsDoNotRun() async {
+    let messaging = MenuFakeMessaging()
+    let model = TrayMenuModel()
+    model.connect(to: messaging)
+    await waitUntil { messaging.state.withLock { $0.streams["tray-menu"] != nil } }
+    messaging.push(
+      [
+        ["id": "open-app", "parentId": nil, "enabled": true, "label": "Open Freelens"],
+        ["id": "sep", "parentId": nil, "enabled": true, "separator": true],
+        ["id": "pref", "parentId": nil, "enabled": false, "label": "Preferences", "tooltip": "Open"],
+        ["id": "child", "parentId": "pref", "enabled": true, "label": "Child"],
+      ], on: "tray-menu")
+    await waitUntil { model.items.count == 4 }
+    #expect(model.children(of: nil).map(\.id) == ["open-app", "sep", "pref"])
+    #expect(model.hasChildren("pref"))
+    #expect(model.items[1].isSeparator)
+    #expect(model.items[2].isEnabled == false)
+
+    model.click("pref")
+    model.click("open-app")
+    await waitUntil { messaging.state.withLock { !$0.requests.isEmpty } }
+    let requests = messaging.state.withLock { $0.requests }
+    #expect(requests.map(\.channel) == ["tray-menu:click"])
+    #expect(requests.first?.payload == ["id": "open-app"])
+  }
+}

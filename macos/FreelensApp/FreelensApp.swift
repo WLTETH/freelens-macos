@@ -15,15 +15,22 @@ struct FreelensApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
   var body: some Scene {
-    WindowGroup("Freelens") {
+    WindowGroup("Freelens", id: AppShell.windowID) {
       AppShellView(model: delegate.shell.model)
         .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
         // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
+    .commands {
+      ApplicationCommands(model: delegate.shell.applicationMenu)
+    }
     Settings {
       PreferencesView(model: delegate.shell.preferences)
     }
+    FreelensMenuBarExtra(
+      model: delegate.shell.trayMenu, windowID: AppShell.windowID,
+      isInserted: Binding(
+        get: { delegate.shell.model.showTrayIcon }, set: { delegate.shell.model.showTrayIcon = $0 }))
   }
 }
 
@@ -58,12 +65,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 @Observable
 final class AppShell {
+  static let windowID = "main"
+
   let model = ShellModel()
   let cluster: ClusterFeature
   /// The supervisor of the sidecar, or `nil` when the app bundle has no sidecar.
   @ObservationIgnored let supervisor: SidecarSupervisor?
   let navigation: NavigationFeature
   let preferences: PreferencesModel
+  let applicationMenu = ApplicationMenuModel()
+  let trayMenu = TrayMenuModel()
   @ObservationIgnored private var connection: Task<Void, Never>?
   @ObservationIgnored private var features: [AnyObject] = []
 
@@ -91,18 +102,39 @@ final class AppShell {
     supervisor = launch.map {
       SidecarSupervisor(launch: $0, client: .init(name: "Freelens", version: version))
     }
+    configureMenus()
     guard let supervisor else { return }
+    let menus = SidecarMenus(applicationMenu: applicationMenu, trayMenu: trayMenu)
     connection = Task { [model, cluster, preferences] in
       await Self.followSidecar(
-        supervisor, model: model, cluster: cluster, navigation: navigation, preferences: preferences)
+        supervisor, model: model, cluster: cluster, navigation: navigation, preferences: preferences, menus: menus)
     }
   }
 
-  /// Starts the sidecar, and connects the shell, the cluster frames, the navigation and the
-  /// preferences each time the sidecar is ready.
+  /// Back and Forward act on the history of the window, and Quit ends the app with its sidecar;
+  /// the sidecar has no window to act on.
+  private func configureMenus() {
+    let navigator = model.navigator
+    applicationMenu.localActions = [
+      "go-back": { navigator.goBack() },
+      "go-forward": { navigator.goForward() },
+      "quit": { NSApp.terminate(nil) },
+    ]
+    applicationMenu.isEnabled = { id in
+      switch id {
+      case "go-back": navigator.canGoBack
+      case "go-forward": navigator.canGoForward
+      default: true
+      }
+    }
+    trayMenu.localActions = ["quit-app": { NSApp.terminate(nil) }]
+  }
+
+  /// Starts the sidecar, and connects the shell, the cluster frames, the navigation, the
+  /// preferences and the menus each time the sidecar is ready.
   private static func followSidecar(
     _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature, navigation: NavigationFeature,
-    preferences: PreferencesModel
+    preferences: PreferencesModel, menus: SidecarMenus
   ) async {
     let states = await supervisor.states()
     await supervisor.start()
@@ -117,10 +149,12 @@ final class AppShell {
             continuation.yield(.connected(connection.channel))
             preferenceContinuation.yield(.connected(connection.channel))
             await navigation.connect(to: connection.channel)
+            await menus.connect(to: connection.channel)
           case .failed(.alreadyRunning):
             await MainActor.run { model.proxy = nil }
             continuation.yield(.disconnected)
             preferenceContinuation.yield(.disconnected)
+            await menus.disconnect()
             await AlreadyRunningAlert.show()
           case .waitingToRestart, .failed, .stopped:
             await MainActor.run { model.proxy = nil }
@@ -128,6 +162,7 @@ final class AppShell {
             continuation.yield(.disconnected)
             preferenceContinuation.yield(.disconnected)
             await navigation.disconnect()
+            await menus.disconnect()
           case .idle, .starting: break
           }
         }
@@ -139,6 +174,23 @@ final class AppShell {
     async let shell: Void = model.follow(events)
     async let settings: Void = preferences.follow(preferenceEvents)
     _ = await (shell, settings)
+  }
+}
+
+/// The menus of the app that follow the sidecar: the application menu and the menu bar extra.
+@MainActor
+struct SidecarMenus {
+  let applicationMenu: ApplicationMenuModel
+  let trayMenu: TrayMenuModel
+
+  func connect(to messaging: any ShellMessaging) {
+    applicationMenu.connect(to: messaging)
+    trayMenu.connect(to: messaging)
+  }
+
+  func disconnect() {
+    applicationMenu.disconnect()
+    trayMenu.disconnect()
   }
 }
 
