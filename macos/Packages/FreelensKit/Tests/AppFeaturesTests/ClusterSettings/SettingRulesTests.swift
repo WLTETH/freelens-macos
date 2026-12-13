@@ -94,3 +94,20 @@ import Testing
     #expect(!form.useHttps)
   }
 }
+
+@Suite struct CustomColorCommitTests {
+  @Test func theSeededColorIsNotSaved() {
+    #expect(!CustomColorCommit.shouldSave(hex: "#abcdef", seeded: "#abcdef"))
+    #expect(CustomColorCommit.shouldSave(hex: "#123456", seeded: "#abcdef"))
+    #expect(CustomColorCommit.shouldSave(hex: "#123456", seeded: nil))
+    #expect(!CustomColorCommit.shouldSave(hex: nil, seeded: nil))
+  }
+
+  @Test func aSavedUppercaseHexAndAnHslSeedTheSameHexTheyShow() throws {
+    let upper = try #require(IconColorChoice.color(from: "#ABCDEF"))
+    #expect(IconColorChoice.hex(of: upper) == "#abcdef")
+    let hsl = try #require(IconColorChoice.color(from: "hsl(10, 50%, 30%)"))
+    let seeded = IconColorChoice.hex(of: hsl)
+    #expect(!CustomColorCommit.shouldSave(hex: IconColorChoice.hex(of: hsl), seeded: seeded))
+  }
+}

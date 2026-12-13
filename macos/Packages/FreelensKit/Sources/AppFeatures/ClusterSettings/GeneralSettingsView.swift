@@ -50,11 +50,23 @@ struct IconColorChoice: Identifiable, Equatable {
   }
 }
 
+/// Tells a color the user picked from one the page set itself when it opened.
+enum CustomColorCommit {
+  /// Whether a change of the custom color is saved. The color that the page seeded from the saved
+  /// icon is not: opening the page must not rewrite what is saved.
+  static func shouldSave(hex: String?, seeded: String?) -> Bool {
+    guard let hex else { return false }
+    return hex != seeded
+  }
+}
+
 /// The General page: name, label, icon and the kubeconfig of the cluster.
 struct GeneralSettingsView: View {
   let context: EntitySettingContext
   @State private var customColor = Color.gray
   @State private var customCommit: Task<Void, Never>?
+  /// The hex of the custom color the page showed when it opened. A change to it is not the user's.
+  @State private var seededHex: String?
 
   private var id: String { context.entity.uid }
   private var preferences: ClusterPreferences { context.store.model.preferences(of: id) ?? ClusterPreferences() }
@@ -114,9 +126,12 @@ struct GeneralSettingsView: View {
           .help("Pick any color from the RGB palette, or enter its hex code")
           .onChange(of: customColor) { _, color in
             customCommit?.cancel()
+            let hex = IconColorChoice.hex(of: color)
+            guard CustomColorCommit.shouldSave(hex: hex, seeded: seededHex) else { return }
             customCommit = Task {
               try? await Task.sleep(for: .milliseconds(400))
-              guard !Task.isCancelled, let hex = IconColorChoice.hex(of: color) else { return }
+              guard !Task.isCancelled, let hex else { return }
+              seededHex = nil
               context.actions.setIcon(hex, of: id)
             }
           }
@@ -127,7 +142,10 @@ struct GeneralSettingsView: View {
           }
         }
         .onAppear {
-          if let custom, let color = IconColorChoice.color(from: custom) { customColor = color }
+          if let custom, let color = IconColorChoice.color(from: custom) {
+            seededHex = IconColorChoice.hex(of: color)
+            customColor = color
+          }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Icon color")
