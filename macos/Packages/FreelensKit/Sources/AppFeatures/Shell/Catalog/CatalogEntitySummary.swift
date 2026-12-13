@@ -23,13 +23,16 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
   public var path: String?
   /// The address a WebLink entity opens.
   public var url: String?
+  /// When the catalog last saw the entity, which orders the cluster search of the command palette.
+  public var lastSeen: String?
 
   public var id: String { uid }
 
   public init(
     uid: String, name: String, shortName: String? = nil, source: String? = nil, kind: String,
     apiVersion: String = "entity.k8slens.dev/v1alpha1", phase: String? = nil, iconSrc: String? = nil,
-    iconMaterial: String? = nil, iconBackground: String? = nil, path: String? = nil, url: String? = nil
+    iconMaterial: String? = nil, iconBackground: String? = nil, path: String? = nil, url: String? = nil,
+    lastSeen: String? = nil
   ) {
     self.uid = uid
     self.name = name
@@ -43,6 +46,7 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
     self.iconBackground = iconBackground
     self.path = path
     self.url = url
+    self.lastSeen = lastSeen
   }
 
   /// Reads one entity of the `catalog:items` message, which carries the `toJSON()` of
@@ -60,7 +64,7 @@ public struct CatalogEntitySummary: Hashable, Sendable, Identifiable {
       apiVersion: json["apiVersion"]?.stringValue ?? "", phase: json["status"]?["phase"]?.stringValue,
       iconSrc: icon?["src"]?.stringValue, iconMaterial: icon?["material"]?.stringValue,
       iconBackground: icon?["background"]?.stringValue, path: spec?["path"]?.stringValue,
-      url: spec?["url"]?.stringValue)
+      url: spec?["url"]?.stringValue, lastSeen: metadata["lastSeen"]?.stringValue)
   }
 
   public var isCluster: Bool { kind == "KubernetesCluster" }

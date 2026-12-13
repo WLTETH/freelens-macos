@@ -102,6 +102,7 @@ public struct AppShellView: View {
       followPointer(phase)
     }
     .notificationsOverlay(model.notifications)
+    .commandPalette(model.commandPalette)
     .frame(minWidth: 700, minHeight: 500)
     .onChange(of: route, initial: true) {
       model.updateActiveEntity()

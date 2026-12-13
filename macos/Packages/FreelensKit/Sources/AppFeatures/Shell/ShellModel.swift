@@ -18,6 +18,8 @@ public final class ShellModel {
   public let notifications: NotificationStore
   /// The width and the open items of the sidebars.
   public let sidebarStorage: SidebarStorage
+  /// The command palette and its shortcut.
+  public let commandPalette = CommandPaletteModel()
 
   /// All hotbars. A change is sent to main once the hotbars are loaded.
   public private(set) var hotbarStore = HotbarStoreModel()
@@ -72,6 +74,7 @@ public final class ShellModel {
     self.navigator = navigator
     self.notifications = notifications
     self.sidebarStorage = sidebarStorage
+    commandPalette.attach(to: self)
   }
 
   // MARK: Connection
@@ -250,7 +253,7 @@ public final class ShellModel {
     }
   }
 
-  private func changeHotbars(_ change: (inout HotbarStoreModel) -> Void) {
+  func changeHotbars(_ change: (inout HotbarStoreModel) -> Void) {
     var store = hotbarStore
     change(&store)
     guard store != hotbarStore else { return }
