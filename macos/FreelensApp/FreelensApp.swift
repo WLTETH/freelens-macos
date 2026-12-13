@@ -21,6 +21,9 @@ struct FreelensApp: App {
         // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
+    Settings {
+      PreferencesView(model: delegate.shell.preferences)
+    }
   }
 }
 
@@ -49,13 +52,17 @@ final class AppShell {
   /// The supervisor of the sidecar, or `nil` when the app bundle has no sidecar.
   @ObservationIgnored let supervisor: SidecarSupervisor?
   let navigation: NavigationFeature
+  let preferences: PreferencesModel
   @ObservationIgnored private var connection: Task<Void, Never>?
   @ObservationIgnored private var features: [AnyObject] = []
 
   init() {
     cluster = ClusterFeature(shell: model)
+    preferences = PreferencesModel()
     model.openURL = { NSWorkspace.shared.open($0) }
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
+    model.pageProviders.append(PreferencesPageProvider(preferences: preferences))
+    preferences.onOpenAtLoginChange = { LoginItem.set($0) }
     cluster.install()
     let catalog = CatalogFeature(shell: model)
     features = [
@@ -66,21 +73,27 @@ final class AppShell {
     navigation.deepLinks.showWindow = { NSApplication.shared.activate() }
     self.navigation = navigation
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-    supervisor = SidecarLocation.launchConfiguration().map {
+    let launch = SidecarLocation.launchConfiguration()
+    preferences.bundledHelmPath = launch.map(SidecarLocation.bundledHelmPath(of:)) ?? ""
+    supervisor = launch.map {
       SidecarSupervisor(launch: $0, client: .init(name: "Freelens", version: version))
     }
     guard let supervisor else { return }
-    connection = Task { [model, cluster] in
-      await Self.followSidecar(supervisor, model: model, cluster: cluster, navigation: navigation)
+    connection = Task { [model, cluster, preferences] in
+      await Self.followSidecar(
+        supervisor, model: model, cluster: cluster, navigation: navigation, preferences: preferences)
     }
   }
 
-  /// Starts the sidecar, and connects the shell, the cluster frames and the navigation each time the sidecar is ready.
+  /// Starts the sidecar, and connects the shell, the cluster frames, the navigation and the
+  /// preferences each time the sidecar is ready.
   private static func followSidecar(
-    _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature, navigation: NavigationFeature
+    _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature, navigation: NavigationFeature,
+    preferences: PreferencesModel
   ) async {
     let states = await supervisor.states()
     await supervisor.start()
+    let (preferenceEvents, preferenceContinuation) = AsyncStream<ShellConnectionEvent>.makeStream()
     let events = AsyncStream<ShellConnectionEvent> { continuation in
       let task = Task {
         for await state in states {
@@ -89,24 +102,30 @@ final class AppShell {
             await MainActor.run { model.proxy = connection.proxy }
             await cluster.connect(messaging: connection.channel, proxy: connection.proxy)
             continuation.yield(.connected(connection.channel))
+            preferenceContinuation.yield(.connected(connection.channel))
             await navigation.connect(to: connection.channel)
           case .failed(.alreadyRunning):
             await MainActor.run { model.proxy = nil }
             continuation.yield(.disconnected)
+            preferenceContinuation.yield(.disconnected)
             await AlreadyRunningAlert.show()
           case .waitingToRestart, .failed, .stopped:
             await MainActor.run { model.proxy = nil }
             await cluster.disconnect()
             continuation.yield(.disconnected)
+            preferenceContinuation.yield(.disconnected)
             await navigation.disconnect()
           case .idle, .starting: break
           }
         }
         continuation.finish()
+        preferenceContinuation.finish()
       }
       continuation.onTermination = { _ in task.cancel() }
     }
-    await model.follow(events)
+    async let shell: Void = model.follow(events)
+    async let settings: Void = preferences.follow(preferenceEvents)
+    _ = await (shell, settings)
   }
 }
 
@@ -141,5 +160,18 @@ enum SidecarLocation {
       return nil
     }
     return SidecarLaunchConfiguration(executableURL: executable)
+  }
+
+  /// The helm the sidecar bundles, the default of the helm path in the preferences: the
+  /// `Resources/<arch>/helm` of the sidecar app.
+  static func bundledHelmPath(of launch: SidecarLaunchConfiguration) -> String {
+    #if arch(arm64)
+      let architecture = "arm64"
+    #else
+      let architecture = "x64"
+    #endif
+    return launch.executableURL.deletingLastPathComponent().deletingLastPathComponent()
+      .appending(path: "Resources").appending(path: architecture).appending(path: "helm")
+      .path(percentEncoded: false)
   }
 }
