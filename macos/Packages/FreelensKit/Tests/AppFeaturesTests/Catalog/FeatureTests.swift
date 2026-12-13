@@ -102,6 +102,30 @@ import Testing
     #expect(feature.store.items.last?.title == "Certificates - Certificate")
   }
 
+  /// The core items come from the cluster feature, not from `clusterSidebarItems`: a pin of one
+  /// names its parent, and the overview finds and opens it.
+  @Test func pinsABuiltInItem() throws {
+    let feature = makeFeature()
+    var opened: [String] = []
+    shell.builtInClusterSidebarItems = { clusterId in
+      [
+        SidebarItemRegistration(id: "sidebar-item-workloads", title: "Workloads", orderNumber: 30) {},
+        SidebarItemRegistration(id: "sidebar-item-pods", parentId: "sidebar-item-workloads", title: "Pods") {
+          opened.append("pods in \(clusterId)")
+        },
+      ]
+    }
+    shell.clusterSidebarItems = []
+    shell.navigator.navigate(to: .cluster(id: "c1"))
+    let pods = try #require(feature.sidebarItems.first { $0.id == "sidebar-item-pods" })
+    feature.store.toggle(pods, allItems: feature.sidebarItems)
+    let favorite = try #require(feature.store.items.first)
+    #expect(favorite.title == "Workloads - Pods")
+    #expect(feature.isAvailable(favorite))
+    feature.open(favorite)
+    #expect(opened == ["pods in c1"])
+  }
+
   @Test func usesTheShortNameByDefault() {
     let feature = makeFeature(items: [["id": "sidebar-item-pods", "type": "static", "title": "Workloads - Pods", "order": 20]])
     #expect(feature.withFavorites(sidebar).first { $0.id == "favorite-sidebar-item-pods" }?.title == "Pods")

@@ -34,7 +34,7 @@ public final class FavoritesFeature {
       canPin: { node in node.registration.parentId != nil && node.id != Self.overviewItemId },
       toggle: { [weak self] node in
         guard let self else { return }
-        self.store.toggle(node.registration, allItems: self.shell.clusterSidebarItems)
+        self.store.toggle(node.registration, allItems: self.sidebarItems)
       })
     shell.decorateClusterSidebarItems = { [weak self] items in
       self?.withFavorites(items) ?? items
@@ -100,14 +100,21 @@ public final class FavoritesFeature {
     }
   }
 
+  /// The items the sidebar of the open cluster has, core items included, before the Favorites
+  /// group is added.
+  var sidebarItems: [SidebarItemRegistration] {
+    guard let clusterId = shell.navigator.current.clusterId else { return shell.clusterSidebarItems }
+    return shell.clusterSidebarItems(in: clusterId)
+  }
+
   /// Whether the favorite is an item the sidebar of this cluster has.
   func isAvailable(_ favorite: FavoriteItem) -> Bool {
-    shell.clusterSidebarItems.contains { $0.id == favorite.id }
+    sidebarItems.contains { $0.id == favorite.id }
   }
 
   /// Opens the page of a favorite, as a click on its item does.
   func open(_ favorite: FavoriteItem) {
-    shell.clusterSidebarItems.first { $0.id == favorite.id }?.action()
+    sidebarItems.first { $0.id == favorite.id }?.action()
   }
 }
 

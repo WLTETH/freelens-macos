@@ -277,9 +277,14 @@ public final class ShellModel {
     }
   }
 
-  /// The items of the sidebar of a cluster as the sidebar shows them.
-  public var shownClusterSidebarItems: [SidebarItemRegistration] {
-    decorateClusterSidebarItems?(clusterSidebarItems) ?? clusterSidebarItems
+  /// The core items of the sidebar of a cluster, which the cluster feature builds from the state of
+  /// the cluster.
+  @ObservationIgnored public var builtInClusterSidebarItems: (@MainActor (String) -> [SidebarItemRegistration])?
+
+  /// The items of the sidebar of a cluster before the features decorate them: the core items, then
+  /// those of extensions.
+  public func clusterSidebarItems(in clusterId: String) -> [SidebarItemRegistration] {
+    (builtInClusterSidebarItems?(clusterId) ?? []) + clusterSidebarItems
   }
 
   /// Moves the item of a cell of the active hotbar to another cell.
