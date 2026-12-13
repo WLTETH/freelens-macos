@@ -21,6 +21,13 @@ import Testing
   final class Connector: Sendable {
     let transports = Mutex<[MemoryTransport]>([])
     let failure = Mutex<SidecarClientError?>(nil)
+    /// Whether the sidecars answer `ping` with `pong`, as a sidecar with a free main loop does.
+    let answersPings: Bool
+    let pings = Mutex(0)
+
+    init(answersPings: Bool = false) {
+      self.answersPings = answersPings
+    }
 
     var connect: SidecarSupervisor.Connector {
       { [self] _, client in
@@ -28,7 +35,17 @@ import Testing
         let transport = MemoryTransport()
         try await transport.deliver(fixture: "ready.json")
         transports.withLock { $0.append(transport) }
-        return try await ControlChannel.open(transport: transport, client: client)
+        let channel = try await ControlChannel.open(transport: transport, client: client)
+        if answersPings {
+          Task { [self] in
+            for await text in transport.sent {
+              guard case .ping(let nonce) = try? Frame.decode(text) else { continue }
+              pings.withLock { $0 += 1 }
+              await transport.deliver(Frame.pong(nonce: nonce).encoded())
+            }
+          }
+        }
+        return channel
       }
     }
   }
@@ -136,6 +153,54 @@ import Testing
     }
     #expect(!isRunning(first.pid))
     await supervisor.stop()
+  }
+
+  @Test func restartsASidecarThatStopsAnsweringPings() async throws {
+    // The memory transport never answers a ping, as a sidecar with a blocked main loop.
+    let connector = Connector()
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(Self.runningSidecar), client: Self.client, restartPolicy: Self.quickRestarts,
+      heartbeat: Heartbeat(interval: .milliseconds(50), timeout: .milliseconds(100)), connector: connector.connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor, until: Self.isRunningState)
+    let first = try #require(await supervisor.currentConnection)
+
+    let seen = try await Self.states(of: supervisor) { state in
+      if case .waitingToRestart = state { true } else { false }
+    }
+    #expect(Self.label(seen.last!) == "restart 1 after timeout")
+
+    for _ in 0..<150 where isRunning(first.pid) {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(!isRunning(first.pid))
+    #expect(await first.channel.isClosed)
+    await supervisor.stop()
+  }
+
+  @Test func keepsASidecarThatAnswersPings() async throws {
+    let connector = Connector(answersPings: true)
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar(Self.runningSidecar), client: Self.client, restartPolicy: Self.quickRestarts,
+      heartbeat: Heartbeat(interval: .milliseconds(30), timeout: .seconds(2)), connector: connector.connect)
+
+    await supervisor.start()
+    _ = try await Self.states(of: supervisor, until: Self.isRunningState)
+    let first = try #require(await supervisor.currentConnection)
+
+    for _ in 0..<250 where connector.pings.withLock({ $0 }) < 5 {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+
+    #expect(connector.pings.withLock { $0 } >= 5)
+    #expect(await supervisor.currentConnection === first)
+    #expect(Self.isRunningState(await supervisor.state))
+    await supervisor.stop()
+  }
+
+  @Test func pingsEveryTenSecondsWithAFiveSecondTimeout() {
+    #expect(Heartbeat() == Heartbeat(interval: .seconds(10), timeout: .seconds(5)))
   }
 
   @Test func givesUpAfterTooManyRestarts() async throws {
