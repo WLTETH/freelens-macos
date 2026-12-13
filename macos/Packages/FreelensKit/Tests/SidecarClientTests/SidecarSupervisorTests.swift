@@ -162,6 +162,28 @@ import Testing
     #expect(retried.map(Self.label).filter { $0.hasPrefix("starting") }.count == 4)
   }
 
+  @Test func doesNotRestartASidecarThatFindsAnotherFreelensRunning() async throws {
+    let supervisor = SidecarSupervisor(
+      launch: fakeSidecar("exit \(SidecarClientError.alreadyRunningExitCode)"), client: Self.client,
+      restartPolicy: Self.quickRestarts, connector: Connector().connect)
+
+    await supervisor.start()
+    let seen = try await Self.states(of: supervisor) { state in
+      if case .failed = state { true } else { false }
+    }
+
+    #expect(seen.map(Self.label).filter { $0 != "idle" } == ["starting 0", "failed alreadyRunning"])
+    #expect(SidecarClientError.alreadyRunningExitCode == 75)
+  }
+
+  @Test func restartsASidecarThatIsKilledWithTheSameNumber() {
+    // Signal 75 is not the exit code 75.
+    #expect(!SidecarSupervisor.isAlreadyRunning(.sidecarExited(status: 75)))
+    #expect(SidecarSupervisor.isAlreadyRunning(.sidecarExited(status: 75 << 8)))
+    #expect(!SidecarSupervisor.isAlreadyRunning(.sidecarExited(status: 1 << 8)))
+    #expect(!SidecarSupervisor.isAlreadyRunning(.timeout))
+  }
+
   @Test func restartsWhenTheConnectionIsRefused() async throws {
     let connector = Connector()
     connector.failure.withLock { $0 = .unauthorized }

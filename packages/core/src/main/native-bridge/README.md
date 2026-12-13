@@ -89,3 +89,10 @@ one started by hand, kills only itself.
 
 An uncaught exception writes one line to standard error synchronously and
 exits with code 1.
+
+The sidecar keeps its data in the data directory of the Electron app, so both
+see the same clusters and preferences. When another Freelens, such as the
+Electron app, holds the single-instance lock of that directory, the sidecar
+exits at start with code 75 (`sidecarAlreadyRunningExitCode`), before the
+handshake. The native app does not start it again for that code, and says that
+Freelens already runs.

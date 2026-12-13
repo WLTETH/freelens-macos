@@ -55,6 +55,10 @@ final class AppShell {
             await MainActor.run { model.proxy = connection.proxy }
             await cluster.connect(messaging: connection.channel, proxy: connection.proxy)
             continuation.yield(.connected(connection.channel))
+          case .failed(.alreadyRunning):
+            await MainActor.run { model.proxy = nil }
+            continuation.yield(.disconnected)
+            await AlreadyRunningAlert.show()
           case .waitingToRestart, .failed, .stopped:
             await MainActor.run { model.proxy = nil }
             await cluster.disconnect()
@@ -67,6 +71,20 @@ final class AppShell {
       continuation.onTermination = { _ in task.cancel() }
     }
     await model.follow(events)
+  }
+}
+
+/// Says that another Freelens, such as the Electron app, uses the same data, and quits. The
+/// app cannot work without its sidecar, as a second Electron Freelens quits for the first.
+@MainActor
+enum AlreadyRunningAlert {
+  static func show() {
+    let alert = NSAlert()
+    alert.messageText = "Freelens is already running"
+    alert.informativeText = "Another Freelens uses the same clusters and settings. Quit it, then open this app again."
+    alert.addButton(withTitle: "Quit")
+    alert.runModal()
+    NSApp.terminate(nil)
   }
 }
 

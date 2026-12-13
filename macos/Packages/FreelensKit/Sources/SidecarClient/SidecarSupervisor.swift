@@ -52,7 +52,7 @@ public actor SidecarSupervisor {
     case starting(attempt: Int)
     case running(SidecarConnection)
     case waitingToRestart(attempt: Int, reason: SidecarClientError, delay: Duration)
-    /// Gave up after too many restarts.
+    /// Gave up after too many restarts, or at once with `alreadyRunning`.
     case failed(SidecarClientError)
     case stopped
   }
@@ -133,6 +133,13 @@ public actor SidecarSupervisor {
 
       guard !stopping else { break }
 
+      guard !Self.isAlreadyRunning(reason) else {
+        // A restart meets the same lock; the user has to quit the other Freelens.
+        runTask = nil
+        set(.failed(.alreadyRunning))
+        return
+      }
+
       let now = ContinuousClock.now
       restarts = restarts.filter { now - $0 < policy.window }
       guard restarts.count < policy.maxRestarts else {
@@ -195,6 +202,12 @@ public actor SidecarSupervisor {
     connection = nil
     process = nil
     return reason
+  }
+
+  /// Whether the sidecar exited because another Freelens holds the lock of its data.
+  static func isAlreadyRunning(_ reason: SidecarClientError) -> Bool {
+    guard case .sidecarExited(let status) = reason else { return false }
+    return status & 0x7F == 0 && (status >> 8) & 0xFF == SidecarClientError.alreadyRunningExitCode
   }
 
   private static func clientError(_ error: Error) -> SidecarClientError {
