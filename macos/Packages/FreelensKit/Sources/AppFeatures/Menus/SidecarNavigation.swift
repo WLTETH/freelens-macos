@@ -13,11 +13,14 @@ import os
 @MainActor
 public final class SidecarNavigation {
   private let navigator: Navigator
+  private let windowOpener: WindowOpener?
   private var task: Task<Void, Never>?
   private let logger = Logger(subsystem: "app.freelens", category: "Menus")
 
-  public init(navigator: Navigator) {
+  /// `windowOpener` shows the main window before each navigation, as the Electron app does.
+  public init(navigator: Navigator, windowOpener: WindowOpener? = nil) {
     self.navigator = navigator
+    self.windowOpener = windowOpener
   }
 
   /// The path of a `navigate` event, or `nil` when the event has none.
@@ -27,10 +30,11 @@ public final class SidecarNavigation {
 
   public func connect(to messaging: any ShellMessaging) {
     disconnect()
-    task = Task { [navigator, logger] in
+    task = Task { [navigator, windowOpener, logger] in
       do {
         for try await payload in try await messaging.messages(on: "navigate") {
           if let path = Self.path(of: payload) {
+            windowOpener?.show()
             navigator.navigate(toPath: path)
           }
         }

@@ -17,6 +17,7 @@ struct FreelensApp: App {
   var body: some Scene {
     WindowGroup("Freelens", id: AppShell.windowID) {
       AppShellView(model: delegate.shell.model)
+        .registersWindowOpener(delegate.shell.windowOpener, windowID: AppShell.windowID)
         .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
         // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -28,7 +29,7 @@ struct FreelensApp: App {
       PreferencesView(model: delegate.shell.preferences)
     }
     FreelensMenuBarExtra(
-      model: delegate.shell.trayMenu, windowID: AppShell.windowID,
+      model: delegate.shell.trayMenu, opener: delegate.shell.windowOpener, windowID: AppShell.windowID,
       isInserted: Binding(
         get: { delegate.shell.model.showTrayIcon }, set: { delegate.shell.model.showTrayIcon = $0 }))
   }
@@ -75,6 +76,7 @@ final class AppShell {
   let preferences: PreferencesModel
   let applicationMenu = ApplicationMenuModel()
   let trayMenu = TrayMenuModel()
+  let windowOpener = WindowOpener()
   /// Follows the pages that the sidecar navigates to, such as those of the menu items.
   let sidecarNavigation: SidecarNavigation
   @ObservationIgnored private var connection: Task<Void, Never>?
@@ -98,7 +100,7 @@ final class AppShell {
     let navigation = NavigationFeature(model: model)
     navigation.deepLinks.showWindow = { NSApplication.shared.activate() }
     self.navigation = navigation
-    sidecarNavigation = SidecarNavigation(navigator: model.navigator)
+    sidecarNavigation = SidecarNavigation(navigator: model.navigator, windowOpener: windowOpener)
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let launch = SidecarLocation.launchConfiguration()
     preferences.bundledHelmPath = launch.map(SidecarLocation.bundledHelmPath(of:)) ?? ""

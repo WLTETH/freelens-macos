@@ -10,23 +10,26 @@ import SwiftUI
 /// extensions add to it.
 public struct FreelensMenuBarExtra: Scene {
   let model: TrayMenuModel
+  let opener: WindowOpener
   let windowID: String
   @Binding var isInserted: Bool
 
-  /// `windowID` is the `id` of the main window, which Open Freelens opens when it is closed.
-  public init(model: TrayMenuModel, windowID: String, isInserted: Binding<Bool>) {
+  /// `windowID` is the `id` of the main window, which `opener` opens when it is closed.
+  public init(model: TrayMenuModel, opener: WindowOpener, windowID: String, isInserted: Binding<Bool>) {
     self.model = model
+    self.opener = opener
     self.windowID = windowID
     _isInserted = isInserted
   }
 
   public var body: some Scene {
     MenuBarExtra(isInserted: $isInserted) {
-      TrayMenuContent(model: model, windowID: windowID)
+      TrayMenuContent(model: model, opener: opener)
     } label: {
       // The Lens logo of the tray icon of the Electron app, as a template image: the menu bar
       // colors it for light, dark and a tinted menu bar.
       Image("TrayIcon").renderingMode(.template).resizable().scaledToFit().frame(width: 16, height: 16)
+        .registersWindowOpener(opener, windowID: windowID)
     }
   }
 }
@@ -35,27 +38,25 @@ public struct FreelensMenuBarExtra: Scene {
 struct TrayMenuContent: View {
   /// The tray item that opens the application window.
   static let openAppID = "open-app"
+  /// The tray item of Preferences. The Settings window of the app shows the preferences.
+  static let openPreferencesID = "open-preferences"
 
   let model: TrayMenuModel
-  let windowID: String
-  @Environment(\.openWindow) private var openWindow
+  let opener: WindowOpener
+  @Environment(\.openSettings) private var openSettings
 
   var body: some View {
     TrayItemsView(model: model, parentId: nil) { id in
-      if id == Self.openAppID {
-        openApplication()
-      } else {
+      switch id {
+      case Self.openAppID:
+        opener.show()
+      case Self.openPreferencesID:
+        openSettings()
+        NSApp.activate()
+      default:
         model.click(id)
       }
     }
-  }
-
-  /// Brings the app forward, and opens its window when none is open. The sidecar has no window.
-  private func openApplication() {
-    if !NSApp.windows.contains(where: { $0.canBecomeMain }) {
-      openWindow(id: windowID)
-    }
-    NSApp.activate()
   }
 }
 
