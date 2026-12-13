@@ -54,6 +54,9 @@ public final class ClusterFrameModel {
   @ObservationIgnored private var sessions: [String: ClusterSession] = [:]
   @ObservationIgnored private var openedClusterId: String?
   @ObservationIgnored private var pendingOpen: String?
+  /// The cluster main was last told is visible. `nil` is none.
+  @ObservationIgnored private var announcedCluster: String?
+  @ObservationIgnored private var announcement: Task<Void, Never>?
   @ObservationIgnored private let defaults: UserDefaults
 
   public init(defaults: UserDefaults = .standard) {
@@ -78,6 +81,7 @@ public final class ClusterFrameModel {
       openedClusterId = clusterId
       pendingOpen = clusterId
     }
+    announceVisibleCluster()
     guard let id = pendingOpen else { return }
 
     if shell.entities[id] != nil {
@@ -155,6 +159,8 @@ public final class ClusterFrameModel {
     connectionGeneration += 1
     // The sidecar that comes next gets the open cluster connected again.
     openedClusterId = nil
+    announcedCluster = nil
+    announcement = nil
   }
 
   private func followStates(_ messaging: any ShellMessaging) async {
@@ -195,6 +201,32 @@ public final class ClusterFrameModel {
     syncSelection(of: id)
     // The status shown while connecting goes away with the connection.
     if next.isReady { connectionOutput[id] = nil }
+    announceVisibleCluster()
+  }
+
+  /// Tells main which cluster the window shows, as `ClusterFrameHandler` does: the cluster counts
+  /// as visible once it is ready, which makes main mark its entity active. A change goes through
+  /// `null` first, and leaving the cluster view sends `null`. The messages go out in order.
+  private func announceVisibleCluster() {
+    guard let messaging else { return }
+    let visible = openedClusterId.flatMap { isReady($0) ? $0 : nil }
+    guard visible != announcedCluster else { return }
+    var payloads: [JSONValue] = []
+    if announcedCluster != nil, visible != nil { payloads.append(.null) }
+    payloads.append(visible.map(JSONValue.string) ?? .null)
+    announcedCluster = visible
+
+    let previous = announcement
+    announcement = Task {
+      await previous?.value
+      for payload in payloads {
+        do {
+          try await messaging.send(message: ClusterChannels.visibility, payload: payload)
+        } catch {
+          Self.logger.error("Could not send the visible cluster: \(String(describing: error), privacy: .public)")
+        }
+      }
+    }
   }
 
   func applyClusterStore(_ model: JSONValue) {

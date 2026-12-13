@@ -62,6 +62,38 @@ import Testing
     messaging.requests.filter { $0.channel == "activate-cluster" }.map(\.payload)
   }
 
+  func visible(_ messaging: FakeMessaging) -> [JSONValue] {
+    messaging.state.withLock { $0.sent }.filter { $0.0 == "cluster-visibility" }.map(\.1)
+  }
+
+  @Test func tellsMainWhichClusterIsVisibleOnceItIsReady() async {
+    let messaging = Self.sidecar()
+    let shell = Self.shell(open: "c1")
+    let frame = ClusterFrameModel(defaults: Self.defaults())
+    frame.attach(to: shell)
+    frame.connect(messaging: messaging, proxy: nil)
+    await waitUntil { !activations(messaging).isEmpty }
+    // Not ready yet: nothing is visible.
+    #expect(visible(messaging).isEmpty)
+
+    messaging.push(["clusterId": "c1", "state": Self.ready], on: "cluster-state-sync")
+    await waitUntil { !visible(messaging).isEmpty }
+    #expect(visible(messaging) == [.string("c1")])
+
+    // Leaving the cluster view says that none is visible.
+    shell.navigator.navigate(to: .catalog())
+    await waitUntil { visible(messaging).count == 2 }
+    #expect(visible(messaging) == [.string("c1"), .null])
+
+    // Coming back sends the cluster again, with no repeat while it stays.
+    shell.navigator.navigate(to: .cluster(id: "c1"))
+    await waitUntil { visible(messaging).count == 3 }
+    shell.navigator.navigate(to: .cluster(id: "c1", page: "/pods"))
+    try? await Task.sleep(for: .milliseconds(30))
+    #expect(visible(messaging) == [.string("c1"), .null, .string("c1")])
+    frame.disconnect()
+  }
+
   @Test func loadsTheStatesOfTheClusters() async {
     let messaging = Self.sidecar(states: [["clusterId": "c1", "state": Self.ready]])
     let frame = ClusterFrameModel(defaults: Self.defaults())

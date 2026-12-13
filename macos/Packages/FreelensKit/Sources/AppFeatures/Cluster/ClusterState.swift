@@ -151,6 +151,8 @@ public enum ClusterChannels {
   public static let stateSync = "cluster-state-sync"
   /// The address of the API server of a cluster (`clusterApiUrlChannel`).
   public static let apiUrl = "cluster-api-url"
+  /// Tells main which cluster the window shows, or `null` for none (`clusterVisibilityChannel`).
+  public static let visibility = "cluster-visibility"
   /// The core store with the clusters.
   public static let clusterStore = "lens-cluster-store"
 
