@@ -89,11 +89,14 @@ public struct AppShellView: View {
         }
       }
     } detail: {
-      content(for: route)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-          StatusBarView(model: model)
-        }
+      Group {
+        content(for: route)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .safeAreaInset(edge: .bottom, spacing: 0) {
+            StatusBarView(model: model)
+          }
+      }
+      .zoomed(model.zoom)
     }
     .toolbar { toolbarContent(route: route) }
     .navigationTitle(route.title)
@@ -235,6 +238,7 @@ public struct AppShellView: View {
     case .extensions: "puzzlepiece.extension"
     case .preferences: "gearshape"
     case .terminal: "terminal"
+    case .licenses: "doc.text"
     case .extensionPage: "puzzlepiece.extension"
     }
   }

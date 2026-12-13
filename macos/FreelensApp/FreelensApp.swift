@@ -17,7 +17,10 @@ struct FreelensApp: App {
   var body: some Scene {
     WindowGroup("Freelens") {
       AppShellView(model: delegate.shell.model)
+        .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
     }
+    // A `freelens://` link goes to the window that is open, or opens one: it never adds a second.
+    .handlesExternalEvents(matching: ["*"])
   }
 }
 
@@ -45,6 +48,7 @@ final class AppShell {
   let cluster: ClusterFeature
   /// The supervisor of the sidecar, or `nil` when the app bundle has no sidecar.
   @ObservationIgnored let supervisor: SidecarSupervisor?
+  let navigation: NavigationFeature
   @ObservationIgnored private var connection: Task<Void, Never>?
   @ObservationIgnored private var features: [AnyObject] = []
 
@@ -58,19 +62,22 @@ final class AppShell {
       catalog, FavoritesFeature(shell: model, userStore: catalog.userStore), WelcomeFeature(shell: model),
       AddClusterFeature(shell: model),
     ]
+    let navigation = NavigationFeature(model: model)
+    navigation.deepLinks.showWindow = { NSApplication.shared.activate() }
+    self.navigation = navigation
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     supervisor = SidecarLocation.launchConfiguration().map {
       SidecarSupervisor(launch: $0, client: .init(name: "Freelens", version: version))
     }
     guard let supervisor else { return }
     connection = Task { [model, cluster] in
-      await Self.followSidecar(supervisor, model: model, cluster: cluster)
+      await Self.followSidecar(supervisor, model: model, cluster: cluster, navigation: navigation)
     }
   }
 
-  /// Starts the sidecar, and connects the shell and the cluster frames each time the sidecar is ready.
+  /// Starts the sidecar, and connects the shell, the cluster frames and the navigation each time the sidecar is ready.
   private static func followSidecar(
-    _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature
+    _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature, navigation: NavigationFeature
   ) async {
     let states = await supervisor.states()
     await supervisor.start()
@@ -82,6 +89,7 @@ final class AppShell {
             await MainActor.run { model.proxy = connection.proxy }
             await cluster.connect(messaging: connection.channel, proxy: connection.proxy)
             continuation.yield(.connected(connection.channel))
+            await navigation.connect(to: connection.channel)
           case .failed(.alreadyRunning):
             await MainActor.run { model.proxy = nil }
             continuation.yield(.disconnected)
@@ -90,6 +98,7 @@ final class AppShell {
             await MainActor.run { model.proxy = nil }
             await cluster.disconnect()
             continuation.yield(.disconnected)
+            await navigation.disconnect()
           case .idle, .starting: break
           }
         }

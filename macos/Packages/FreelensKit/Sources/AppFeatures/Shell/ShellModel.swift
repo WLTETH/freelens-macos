@@ -41,6 +41,8 @@ public final class ShellModel {
   public private(set) var activeEntityId: String?
   /// Whether the hotbar hides until the pointer reaches the leading edge of the window.
   public var hotbarAutoHide = false
+  /// The zoom of the window in percent, one of `ZoomSteps.steps`.
+  public var zoom = ZoomSteps.default
 
   public var statusBarStatus: StatusBarStatus = .default
   public var statusBarItems: [StatusBarItem] = []
@@ -174,6 +176,7 @@ public final class ShellModel {
 
   func applyUserStore(_ json: JSONValue) {
     hotbarAutoHide = json["preferences"]?["hotbarAutoHide"] == .bool(true)
+    zoom = ZoomSteps.stored(json["preferences"]?["zoom"]?.intValue)
   }
 
   func applyCatalog(_ payload: JSONValue) {

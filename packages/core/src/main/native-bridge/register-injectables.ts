@@ -13,6 +13,7 @@ import controlChannelHandlersInjectable from "./control-channel-handlers.injecta
 import ipcMainInvokeHandlersInjectable from "./ipc-main-invoke-handlers.injectable";
 import killSidecarGroupInjectable from "./kill-sidecar-group.injectable";
 import nativeBridgeServerInjectable from "./native-bridge-server.injectable";
+import protocolRouteChannelInjectable from "./protocol-route-channel.injectable";
 import recordIpcMainInvokeHandlersInjectable from "./record-ipc-main-invoke-handlers.injectable";
 import sentMessageTapInjectable from "./sent-message-tap.injectable";
 import sidecarLifetimeInjectable from "./sidecar-lifetime.injectable";
@@ -60,6 +61,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
   }
   try {
     di.register(nativeBridgeServerInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    di.register(protocolRouteChannelInjectable);
   } catch (e) {
     /* Ignore duplicate registration */
   }
