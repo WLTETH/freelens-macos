@@ -313,4 +313,11 @@ private func json(_ data: Data?) throws -> [String: Any] {
     #expect(KubeClient.parseApiBase("/foo/v1/pods") == nil)
     #expect(KubeClient.parseApiBase("apis/a/v1/b") == nil)
   }
+
+  @Test func modelsKeepTheirDeclaredOptionsThroughKubeObject() {
+    func options<T: KubeObject>(_ type: T.Type) -> KubeVersionOptions { T.versionOptions }
+    #expect(options(Ingress.self) == Ingress.versionOptions)
+    #expect(options(Ingress.self).checkPreferredVersion)
+    #expect(options(Pod.self) == .fixed)
+  }
 }
