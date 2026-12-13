@@ -64,6 +64,12 @@ public final class ShellModel {
   @ObservationIgnored public var openURL: @MainActor (URL) -> Void = { _ in }
   /// Opens the command that switches the hotbar. `nil` while there is no command palette.
   @ObservationIgnored public var openHotbarSwitcher: (@MainActor () -> Void)?
+  /// Changes the items of the sidebar of a cluster before the sidebar shows them, such as the
+  /// favorites feature adds its group. `nil` shows `clusterSidebarItems` as they are.
+  @ObservationIgnored public var decorateClusterSidebarItems:
+    (@MainActor ([SidebarItemRegistration]) -> [SidebarItemRegistration])?
+  /// Runs each time the shell connects to the sidecar, so that features load their own stores.
+  @ObservationIgnored public var onConnect: [@MainActor (any ShellMessaging) async -> Void] = []
 
   private static let logger = Logger(subsystem: "app.freelens", category: "Shell")
   private static let hotbarStoreName = "lens-hotbar-store"
@@ -100,6 +106,9 @@ public final class ShellModel {
     }
     self.hotbarSync = hotbarSync
     self.userStoreSync = userStoreSync
+    for handler in onConnect {
+      Task { await handler(messaging) }
+    }
 
     catalogTask = Task { [weak self] in
       do {
@@ -243,6 +252,20 @@ public final class ShellModel {
     var result: Hotbar.AddResult?
     changeHotbars { store in store.updateActive { result = $0.toggleEntity(entity.hotbarEntity) } }
     report(result)
+  }
+
+  /// Removes the entity from every hotbar, as `removeEntityFromAllHotbars` does.
+  public func removeFromAllHotbars(_ uid: String) {
+    changeHotbars { store in
+      for index in store.hotbars.indices {
+        store.hotbars[index].removeEntity(uid)
+      }
+    }
+  }
+
+  /// The items of the sidebar of a cluster as the sidebar shows them.
+  public var shownClusterSidebarItems: [SidebarItemRegistration] {
+    decorateClusterSidebarItems?(clusterSidebarItems) ?? clusterSidebarItems
   }
 
   /// Moves the item of a cell of the active hotbar to another cell.
