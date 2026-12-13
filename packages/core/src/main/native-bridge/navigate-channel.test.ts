@@ -4,9 +4,11 @@
  */
 
 import { describe, expect, it, vi } from "vitest";
+import extensionLoaderInjectable from "../../extensions/extension-loader/extension-loader.injectable";
 import { getDiForUnitTesting } from "../getDiForUnitTesting";
 import isHeadlessSidecarInjectable from "../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
 import navigateInjectable from "../start-main-application/lens-window/navigate.injectable";
+import navigateForExtensionInjectable from "../start-main-application/lens-window/navigate-for-extension.injectable";
 import navigateChannelInjectable from "./navigate-channel.injectable";
 
 describe("navigation in the headless sidecar", () => {
@@ -49,5 +51,27 @@ describe("navigation in the headless sidecar", () => {
       .catch(() => undefined);
 
     expect(emit).not.toHaveBeenCalled();
+  });
+
+  it("sends the page of an extension to the native app", async () => {
+    const di = getDiForUnitTesting();
+
+    di.override(isHeadlessSidecarInjectable, () => true);
+    di.override(
+      extensionLoaderInjectable,
+      () => ({ getInstanceById: () => ({ name: "@freelensapp/example" }) }) as never,
+    );
+
+    const emit = vi.fn();
+
+    di.inject(navigateChannelInjectable).subscribe?.(emit);
+
+    await di.inject(navigateForExtensionInjectable)("id", "details", { name: "x y", tags: ["a", "b"] });
+    await di.inject(navigateForExtensionInjectable)("id");
+
+    expect(emit.mock.calls).toEqual([
+      [{ url: "/extension/freelensapp--example/details?name=x+y&tags=a&tags=b" }],
+      [{ url: "/extension/freelensapp--example" }],
+    ]);
   });
 });
