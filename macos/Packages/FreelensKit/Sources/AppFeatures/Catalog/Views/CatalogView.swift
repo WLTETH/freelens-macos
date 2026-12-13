@@ -126,8 +126,12 @@ struct CatalogTable: View {
       }
       TableColumn("", sortUsing: ColumnComparator<CatalogEntitySummary>(columnId: "menu", key: { _ in .none })) {
         entity in
+        // A disabled row takes no click, as `pointer-events: none` does in Electron, so its menu
+        // does not open.
         ObjectMenu(items: rowMenu(entity))
           .accessibilityLabel("Actions for \(entity.name)")
+          .disabled(!entity.isEnabled)
+          .opacity(entity.isEnabled ? 1 : 0.5)
       }
       .width(28)
       .customizationID("menu")
@@ -138,7 +142,7 @@ struct CatalogTable: View {
       }
     }
     .contextMenu(forSelectionType: String.self) { ids in
-      if let id = ids.first, let entity = feature.shell.entities[id] {
+      if let id = ids.first, let entity = feature.shell.entities[id], entity.isEnabled {
         ObjectMenuButtons(items: rowMenu(entity))
       }
     } primaryAction: { ids in
@@ -154,8 +158,10 @@ struct CatalogTable: View {
     Binding {
       feature.detailsEntityId.map { [$0] } ?? []
     } set: { ids in
-      guard NSEvent.pressedMouseButtons & 1 == 0, feature.detailsEntityId != nil, ids.count == 1 else { return }
-      feature.detailsEntityId = ids.first
+      guard NSEvent.pressedMouseButtons & 1 == 0, feature.detailsEntityId != nil, ids.count == 1,
+        let id = ids.first, feature.shell.entities[id]?.isEnabled == true
+      else { return }
+      feature.detailsEntityId = id
     }
   }
 
