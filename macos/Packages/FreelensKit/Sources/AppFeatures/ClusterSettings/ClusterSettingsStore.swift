@@ -66,6 +66,15 @@ public final class ClusterSettingsStore {
     apply(next)
   }
 
+  /// Returns once every change made so far has been sent to main.
+  public func waitForSends() async {
+    while let current = sending {
+      await current.value
+      // A change made while waiting has replaced the task.
+      if sending == current { return }
+    }
+  }
+
   private func apply(_ next: ClusterStoreModel) {
     guard next != model else { return }
     model = next

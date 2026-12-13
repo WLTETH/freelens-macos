@@ -101,8 +101,7 @@ extension ClusterSettingsEnvironment {
   }
 
   func settle(_ store: ClusterSettingsStore) async {
-    // The send of the last change runs in a task of its own.
-    try? await Task.sleep(for: .milliseconds(100))
+    await store.waitForSends()
   }
 
   @Test func loadsTheStoreFromTheDataDirectory() async {
