@@ -72,9 +72,13 @@ public struct FavoritesStore {
     items.reduce(10) { max($0, $1.order) }
   }
 
-  /// `id` without the prefix of a copy under Favorites.
+  /// Joins the id of a pinned item to the id of a child it keeps, in the id of the copy of the child.
+  static let childSeparator = " > "
+
+  /// The id of the item a copy under Favorites shows, or `id` itself for an item that is no copy.
   static func originalId(_ id: String) -> String {
-    id.replacingOccurrences(of: clonePrefix, with: "")
+    let last = id.range(of: childSeparator, options: .backwards).map { String(id[$0.upperBound...]) } ?? id
+    return last.hasPrefix(clonePrefix) ? String(last.dropFirst(clonePrefix.count)) : last
   }
 
   public func has(_ id: String) -> Bool {
@@ -110,6 +114,9 @@ public struct FavoritesStore {
 
   /// Pins or unpins an item of the sidebar. The type is `crd` for a custom resource.
   public func toggle(_ item: SidebarItemRegistration, allItems: [SidebarItemRegistration]) {
+    // A copy under Favorites pins or unpins the item it shows.
+    let originalId = Self.originalId(item.id)
+    let item = allItems.first { $0.id == originalId } ?? item
     if has(item.id) {
       remove(item.id)
     } else {

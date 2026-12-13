@@ -77,6 +77,31 @@ import Testing
 
   func store(_ feature: FavoritesFeature) -> FavoritesStore { feature.store }
 
+  @Test func keepsTheChildrenOfAPinnedItem() {
+    let items = sidebar + [
+      SidebarItemRegistration(
+        id: "crd-cert", parentId: "sidebar-item-custom-resource-group-cert-manager.io/certificates",
+        title: "Certificate", isHiddenInTree: true) {},
+      SidebarItemRegistration(id: "crd-cert-v1", parentId: "crd-cert", title: "v1") {},
+    ]
+    let feature = makeFeature(items: [
+      ["id": "sidebar-item-custom-resource-group-cert-manager.io/certificates", "type": "crd", "title": "C", "order": 20],
+      ["id": "crd-cert-v1", "type": "crd", "title": "v1", "order": 30],
+    ])
+    let decorated = feature.withFavorites(items)
+    let clone = "favorite-sidebar-item-custom-resource-group-cert-manager.io/certificates"
+    let child = decorated.first { $0.parentId == clone }
+    #expect(child?.id == clone + " > crd-cert")
+    #expect(child?.isHiddenInTree == false)
+    #expect(decorated.first { $0.parentId == clone + " > crd-cert" }?.id == clone + " > crd-cert > crd-cert-v1")
+    #expect(Set(decorated.map(\.id)).count == decorated.count)
+    // The pin of a copy unpins the item it shows.
+    #expect(feature.store.has(clone + " > crd-cert > crd-cert-v1"))
+    feature.store.toggle(child!, allItems: items)
+    #expect(feature.store.items.last?.id == "crd-cert")
+    #expect(feature.store.items.last?.title == "Certificates - Certificate")
+  }
+
   @Test func usesTheShortNameByDefault() {
     let feature = makeFeature(items: [["id": "sidebar-item-pods", "type": "static", "title": "Workloads - Pods", "order": 20]])
     #expect(feature.withFavorites(sidebar).first { $0.id == "favorite-sidebar-item-pods" }?.title == "Pods")

@@ -80,8 +80,24 @@ public final class FavoritesFeature {
       copy.orderKey = nil
       copy.orderNumberInBlock = nil
       result.append(copy)
+      result += pinnedChildren(of: original, under: copy.id, in: natural)
     }
     return result
+  }
+
+  /// Copies of the children of a pinned item, and of theirs, shown under its copy even when the
+  /// tree hides them, as `asPinned` does in Electron. Each copy keeps the id of its item after the
+  /// id of the copy of its parent, so that the ids stay unique.
+  private func pinnedChildren(
+    of item: SidebarItemRegistration, under parentId: String, in items: [SidebarItemRegistration]
+  ) -> [SidebarItemRegistration] {
+    items.filter { $0.parentId == item.id }.flatMap { child in
+      var copy = child
+      copy.id = parentId + FavoritesStore.childSeparator + child.id
+      copy.parentId = parentId
+      copy.isHiddenInTree = false
+      return [copy] + pinnedChildren(of: child, under: copy.id, in: items)
+    }
   }
 
   /// Whether the favorite is an item the sidebar of this cluster has.
