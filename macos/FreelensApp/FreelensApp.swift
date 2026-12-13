@@ -75,6 +75,8 @@ final class AppShell {
   let preferences: PreferencesModel
   let applicationMenu = ApplicationMenuModel()
   let trayMenu = TrayMenuModel()
+  /// Follows the pages that the sidecar navigates to, such as those of the menu items.
+  let sidecarNavigation: SidecarNavigation
   @ObservationIgnored private var connection: Task<Void, Never>?
   @ObservationIgnored private var features: [AnyObject] = []
 
@@ -96,6 +98,7 @@ final class AppShell {
     let navigation = NavigationFeature(model: model)
     navigation.deepLinks.showWindow = { NSApplication.shared.activate() }
     self.navigation = navigation
+    sidecarNavigation = SidecarNavigation(navigator: model.navigator)
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let launch = SidecarLocation.launchConfiguration()
     preferences.bundledHelmPath = launch.map(SidecarLocation.bundledHelmPath(of:)) ?? ""
@@ -104,29 +107,19 @@ final class AppShell {
     }
     configureMenus()
     guard let supervisor else { return }
-    let menus = SidecarMenus(applicationMenu: applicationMenu, trayMenu: trayMenu)
+    let menus = SidecarMenus(applicationMenu: applicationMenu, trayMenu: trayMenu, navigation: sidecarNavigation)
     connection = Task { [model, cluster, preferences] in
       await Self.followSidecar(
         supervisor, model: model, cluster: cluster, navigation: navigation, preferences: preferences, menus: menus)
     }
   }
 
-  /// Back and Forward act on the history of the window, and Quit ends the app with its sidecar;
-  /// the sidecar has no window to act on.
+  /// Back, Forward, Reload and the command palette act on the window, and Quit ends the app with
+  /// its sidecar; the sidecar has no window to act on.
   private func configureMenus() {
-    let navigator = model.navigator
-    applicationMenu.localActions = [
-      "go-back": { navigator.goBack() },
-      "go-forward": { navigator.goForward() },
-      "quit": { NSApp.terminate(nil) },
-    ]
-    applicationMenu.isEnabled = { id in
-      switch id {
-      case "go-back": navigator.canGoBack
-      case "go-forward": navigator.canGoForward
-      default: true
-      }
-    }
+    applicationMenu.useLocalActions(of: model)
+    applicationMenu.startHiddenShortcuts()
+    applicationMenu.localActions["quit"] = { NSApp.terminate(nil) }
     trayMenu.localActions = ["quit-app": { NSApp.terminate(nil) }]
   }
 
@@ -177,20 +170,24 @@ final class AppShell {
   }
 }
 
-/// The menus of the app that follow the sidecar: the application menu and the menu bar extra.
+/// The menus of the app that follow the sidecar: the application menu and the menu bar extra, and
+/// the pages the sidecar navigates to.
 @MainActor
 struct SidecarMenus {
   let applicationMenu: ApplicationMenuModel
   let trayMenu: TrayMenuModel
+  let navigation: SidecarNavigation
 
   func connect(to messaging: any ShellMessaging) {
     applicationMenu.connect(to: messaging)
     trayMenu.connect(to: messaging)
+    navigation.connect(to: messaging)
   }
 
   func disconnect() {
     applicationMenu.disconnect()
     trayMenu.disconnect()
+    navigation.disconnect()
   }
 }
 

@@ -3,6 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
+import AppKit
 import SidecarClient
 import Synchronization
 import Testing
@@ -168,5 +169,104 @@ final class MenuFakeMessaging: ShellMessaging {
     let requests = messaging.state.withLock { $0.requests }
     #expect(requests.map(\.channel) == ["tray-menu:click"])
     #expect(requests.first?.payload == ["id": "open-app"])
+  }
+}
+
+@MainActor
+@Suite struct SidecarNavigationTests {
+  @Test func opensThePageOfANavigationEvent() async {
+    let messaging = MenuFakeMessaging()
+    let navigator = Navigator()
+    let navigation = SidecarNavigation(navigator: navigator)
+    navigation.connect(to: messaging)
+    await waitUntil { messaging.state.withLock { $0.streams["navigate"] != nil } }
+
+    messaging.push(["url": "/preferences/proxy"], on: "navigate")
+    await waitUntil { navigator.current == .preferences(tab: "proxy") }
+    #expect(navigator.current == .preferences(tab: "proxy"))
+
+    messaging.push(["noUrl": true], on: "navigate")
+    messaging.push(["url": "/catalog"], on: "navigate")
+    await waitUntil { navigator.current == .catalog() }
+    #expect(navigator.current == .catalog())
+    #expect(navigator.canGoBack)
+
+    navigation.disconnect()
+  }
+}
+
+@MainActor
+@Suite struct ReloadTests {
+  @Test func reloadAsksTheSidecarForTheDataAgain() async {
+    let messaging = MenuFakeMessaging()
+    let model = ShellModel()
+    await model.connect(to: messaging)
+    let before = messaging.state.withLock { $0.requests.count }
+    model.reload()
+    #expect(model.reloadCount == 1)
+    await waitUntil { messaging.state.withLock { $0.requests.count } > before }
+    #expect(messaging.state.withLock { $0.requests.count } > before)
+    model.disconnect()
+  }
+}
+
+@MainActor
+@Suite struct LocalMenuActionTests {
+  @Test func theMenuOpensTheCommandPalette() {
+    // The palette opens only while the window has an active entity.
+    let shell = CommandPaletteTests.shell()
+    let menu = ApplicationMenuModel()
+    menu.useLocalActions(of: shell)
+    #expect(!shell.commandPalette.isOpen)
+    menu.click("open-command-palette")
+    #expect(shell.commandPalette.isOpen)
+  }
+
+  @Test func backAndForwardFollowTheHistory() {
+    let shell = ShellModel()
+    let menu = ApplicationMenuModel()
+    menu.useLocalActions(of: shell)
+    #expect(!menu.isEnabled("go-back"))
+    shell.navigator.navigate(to: .catalog())
+    #expect(menu.isEnabled("go-back"))
+    menu.click("go-back")
+    #expect(shell.navigator.current == .welcome)
+    #expect(menu.isEnabled("go-forward"))
+  }
+}
+
+@Suite struct HiddenShortcutMatcherTests {
+  let shortcuts: [(id: String, shortcut: ElectronAccelerator)] = [
+    ("zoom-in-equals", ElectronAccelerator("CmdOrCtrl+=")!)
+  ]
+
+  @Test func matchesTheKeyWithExactlyTheModifiers() {
+    #expect(HiddenShortcutMatcher.match(key: "=", flags: [.command], in: shortcuts) == "zoom-in-equals")
+    #expect(HiddenShortcutMatcher.match(key: "=", flags: [.command, .shift], in: shortcuts) == nil)
+    #expect(HiddenShortcutMatcher.match(key: "=", flags: [], in: shortcuts) == nil)
+    #expect(HiddenShortcutMatcher.match(key: "-", flags: [.command], in: shortcuts) == nil)
+  }
+
+  @Test func theMenuLayoutHidesTheItemAndKeepsTheShortcut() {
+    let payload: JSONValue = [
+      ["kind": "submenu", "id": "view", "label": "View", "children": [
+        ["kind": "action", "id": "zoom-in-equals", "label": "Zoom In", "shortcut": "CmdOrCtrl+=", "visible": false]
+      ]]
+    ]
+    let menus = ApplicationMenuItem.menus(from: payload)
+    #expect(ApplicationMenuLayout.hiddenShortcuts(in: menus).map(\.id) == ["zoom-in-equals"])
+  }
+}
+
+@Suite struct CloseItemTests {
+  @Test func closeWindowKeepsItsElectronShortcut() {
+    let items = ApplicationMenuItem.menus(
+      from: [["kind": "submenu", "id": "file", "label": "File", "children": [
+        ["kind": "os-action", "role": "close", "label": "Close Window", "shortcut": "Shift+Cmd+W"]
+      ]]])
+    guard case .submenu(_, _, _, let children) = items[0] else { return }
+    let close = ApplicationMenuLayout.closeItem(in: children)
+    #expect(close?.label == "Close Window")
+    #expect(ElectronAccelerator(close?.shortcut ?? "")?.modifiers == [.shift, .command])
   }
 }
