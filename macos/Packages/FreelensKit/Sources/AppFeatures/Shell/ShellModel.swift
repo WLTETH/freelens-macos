@@ -7,6 +7,7 @@ import DesignSystem
 import Foundation
 import Observation
 import SidecarClient
+import SwiftUI
 import os
 
 /// The state of the main window: the page, the hotbars, the catalog entities the hotbar shows,
@@ -68,6 +69,9 @@ public final class ShellModel {
   /// favorites feature adds its group. `nil` shows `clusterSidebarItems` as they are.
   @ObservationIgnored public var decorateClusterSidebarItems:
     (@MainActor ([SidebarItemRegistration]) -> [SidebarItemRegistration])?
+  /// Views that the window keeps whatever page it shows, such as dialogs that an entity menu
+  /// opens from the hotbar, as the root frame child components of the Electron app.
+  @ObservationIgnored public var rootComponents: [@MainActor () -> AnyView] = []
   /// Runs each time the shell connects to the sidecar, so that features load their own stores.
   @ObservationIgnored public var onConnect: [@MainActor (any ShellMessaging) async -> Void] = []
 

@@ -98,6 +98,11 @@ public struct AppShellView: View {
     .toolbar { toolbarContent(route: route) }
     .navigationTitle(route.title)
     .overlay(alignment: .leading) { hiddenHotbar }
+    .background {
+      ForEach(model.rootComponents.indices, id: \.self) { index in
+        model.rootComponents[index]()
+      }
+    }
     .onContinuousHover { phase in
       followPointer(phase)
     }
