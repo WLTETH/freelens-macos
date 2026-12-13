@@ -36,6 +36,13 @@ struct CommandPaletteView: View {
         .onChange(of: model.query) { model.highlightedIndex = 0 }
         .accessibilityLabel(model.mode?.placeholder ?? "Command palette")
       if model.mode?.isTextInput == true {
+        if let error = model.nameError {
+          Text(error)
+            .font(.caption)
+            .foregroundStyle(.red)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
+        }
         Text("Please provide a new hotbar name (Press \"Enter\" to confirm or \"Escape\" to cancel)")
           .font(.caption)
           .foregroundStyle(.secondary)

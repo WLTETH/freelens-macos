@@ -225,9 +225,24 @@ public final class CommandPaletteModel {
     }
   }
 
+  /// The message under the name field while another hotbar has the typed name. Add compares the
+  /// text as typed and Rename the trimmed text, as `uniqueHotbarNameInjectable` does.
+  public var nameError: String? {
+    guard let mode, let shell else { return nil }
+    let name: String
+    switch mode {
+    case .hotbarAdd: name = query
+    case .hotbarRenameName: name = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    default: return nil
+    }
+    return shell.hotbarStore.hotbars.contains { $0.name == name } ? "Hotbar with this name already exists" : nil
+  }
+
   /// Adds the hotbar, or renames the chosen one, with the text typed. An empty name does nothing.
   public func submitName() {
-    guard let mode, let shell, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    guard let mode, let shell, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      nameError == nil
+    else { return }
     switch mode {
     case .hotbarAdd:
       shell.addHotbar(name: query, setActive: true)

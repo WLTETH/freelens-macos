@@ -141,6 +141,27 @@ import Testing
     #expect(shell.hotbarStore.hotbars[1].name == "Job")
   }
 
+  @Test func refusesANameAnotherHotbarHas() {
+    let shell = Self.shell()
+    let palette = shell.commandPalette
+    palette.show(.hotbarAdd)
+    palette.query = "Work"
+    #expect(palette.nameError == "Hotbar with this name already exists")
+    palette.submit()
+    #expect(palette.isOpen)
+    #expect(shell.hotbarStore.hotbars.count == 2)
+    // Add compares the text as typed.
+    palette.query = "Work "
+    #expect(palette.nameError == nil)
+
+    palette.show(.hotbarRenameName(id: "h1"))
+    palette.query = " Work "
+    #expect(palette.nameError == "Hotbar with this name already exists")
+    palette.submit()
+    #expect(palette.isOpen)
+    #expect(shell.hotbarStore.hotbars[0].name == "Default")
+  }
+
   @Test func removingTheLastHotbarFails() throws {
     let shell = Self.shell()
     try shell.removeHotbar(id: "h1")
