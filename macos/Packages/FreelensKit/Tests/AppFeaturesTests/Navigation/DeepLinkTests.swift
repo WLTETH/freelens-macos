@@ -51,6 +51,7 @@ import Testing
     ("freelens://other/x", "invalid host"),
     ("freelens:///x", "invalid host"),
     ("freelens://APP/x", "invalid host"),
+    ("freelens://app:1/preferences", "invalid host"),
     ("https://app/x", "invalid protocol"),
     ("not a url", "TypeError: Invalid URL"),
   ])

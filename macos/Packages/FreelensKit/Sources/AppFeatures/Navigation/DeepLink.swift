@@ -47,7 +47,9 @@ public enum DeepLink: Equatable, Sendable {
       self = .invalid(error: "invalid protocol")
       return
     }
-    switch components.host {
+    // Electron compares `URL.host`, which carries the port: `app:1` is not `app`.
+    let host = components.port.map { "\(components.host ?? ""):\($0)" } ?? components.host
+    switch host {
     case "app":
       self = Self.matchApp(
         path: components.percentEncodedPath, query: components.percentEncodedQuery ?? "")
