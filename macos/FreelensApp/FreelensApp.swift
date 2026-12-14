@@ -36,19 +36,39 @@ struct FreelensApp: App {
 }
 
 /// Owns the shell for the life of the app, and stops the sidecar before the app quits. Started at
-/// login, the app shows no window, as the Electron app does; the Dock icon opens one.
+/// login, the app shows no window, as the Electron app does; the Dock icon opens one. Closing the
+/// last window quits the app only when the menu bar extra is off, as in Electron.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let shell = AppShell()
+  /// Set from a hidden start until a window shows: the window the launch closes must not quit the
+  /// app. AppKit may ask about the last window after `close()` returns, so it stays set until then.
+  private var isStartingHidden = false
+  private var windowObserver: (any NSObjectProtocol)?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // The open-application event of the launch is current here; in applicationWillFinishLaunching
     // it is not yet. SwiftUI has ordered the main window in, but not drawn it.
     let event = NSAppleEventManager.shared().currentAppleEvent
     guard StartHidden.applies(launchEvent: event, arguments: CommandLine.arguments) else { return }
+    isStartingHidden = true
+    windowObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.isStartingHidden = false
+        if let observer = self.windowObserver { NotificationCenter.default.removeObserver(observer) }
+        self.windowObserver = nil
+      }
+    }
     for window in NSApp.windows where window.isVisible {
       window.close()
     }
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    !isStartingHidden && shell.model.quitsWhenLastWindowCloses
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

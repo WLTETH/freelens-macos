@@ -380,3 +380,19 @@ final class MenuFakeMessaging: ShellMessaging {
     navigation.disconnect()
   }
 }
+
+@MainActor
+@Suite struct LastWindowTests {
+  /// Closing the only window must not quit the app while the menu bar extra shows: the extra
+  /// would go with it. Without the extra, the app quits, as in Electron.
+  @Test func theAppQuitsAfterTheLastWindowOnlyWithoutTheMenuBarExtra() {
+    let model = ShellModel()
+    #expect(!model.quitsWhenLastWindowCloses)
+    model.applyUserStore(["preferences": ["showTrayIcon": false]])
+    #expect(model.quitsWhenLastWindowCloses)
+    model.applyUserStore(["preferences": ["showTrayIcon": true]])
+    #expect(!model.quitsWhenLastWindowCloses)
+    model.applyUserStore(["preferences": [:]])
+    #expect(!model.quitsWhenLastWindowCloses)
+  }
+}
