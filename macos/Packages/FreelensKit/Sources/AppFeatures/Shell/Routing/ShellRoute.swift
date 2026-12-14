@@ -23,6 +23,7 @@ public enum ShellRoute: Hashable, Sendable {
   case extensions(tab: String? = nil)
   case preferences(tab: String? = nil)
   case terminal
+  case licenses
   /// A page of an extension: a global page when `clusterId` is `nil`, else a page in the frame of
   /// that cluster.
   case extensionPage(ExtensionPageRoute, clusterId: String? = nil)
@@ -60,6 +61,7 @@ public enum ShellRoute: Hashable, Sendable {
     case ("extensions", 0...1): self = .extensions(tab: rest.first)
     case ("preferences", 0...1): self = .preferences(tab: rest.first)
     case ("terminal", 0): self = .terminal
+    case ("licenses", 0): self = .licenses
     default: return nil
     }
   }
@@ -75,6 +77,7 @@ public enum ShellRoute: Hashable, Sendable {
     case .extensions(let tab): Self.build("extensions", tab)
     case .preferences(let tab): Self.build("preferences", tab)
     case .terminal: "/terminal"
+    case .licenses: "/licenses"
     case .extensionPage(let page, nil): page.path
     case .extensionPage(_, let clusterId?): Self.build("cluster", clusterId)
     }
@@ -100,6 +103,7 @@ public enum ShellRoute: Hashable, Sendable {
     case .extensions: "Extensions"
     case .preferences: "Preferences"
     case .terminal: "Terminal"
+    case .licenses: "Licenses"
     case .extensionPage: "Extension"
     }
   }

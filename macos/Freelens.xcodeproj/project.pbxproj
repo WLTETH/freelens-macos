@@ -33,9 +33,22 @@
 		A00000000000000000000305 /* sidecar */ = {isa = PBXFileReference; lastKnownFileType = folder; path = sidecar; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A00000000000000000000321 /* Exceptions for "FreelensApp" folder in "Freelens" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A00000000000000000000401 /* Freelens */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A00000000000000000000311 /* FreelensApp */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A00000000000000000000321 /* Exceptions for "FreelensApp" folder in "Freelens" target */,
+			);
 			path = FreelensApp;
 			sourceTree = "<group>";
 		};
@@ -283,6 +296,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FreelensApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Freelens;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) Freelens Authors.";
@@ -301,6 +315,7 @@
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = FreelensApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Freelens;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) Freelens Authors.";
