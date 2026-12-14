@@ -167,13 +167,13 @@ private struct ZoomRow: View {
     HStack(spacing: 12) {
       Slider(
         value: Binding(
-          get: { Double(ZoomSteps.all.firstIndex(of: shown) ?? 4) },
+          get: { Double(ZoomSteps.steps.firstIndex(of: shown) ?? 4) },
           set: { index in
-            let step = ZoomSteps.all[min(ZoomSteps.all.count - 1, max(0, Int(index.rounded())))]
+            let step = ZoomSteps.steps[min(ZoomSteps.steps.count - 1, max(0, Int(index.rounded())))]
             dragged = step
             if !isDragging { commit(step) }
           }),
-        in: 0...Double(ZoomSteps.all.count - 1), step: 1
+        in: 0...Double(ZoomSteps.steps.count - 1), step: 1
       ) {
         Text("Zoom")
       } onEditingChanged: { editing in

@@ -62,7 +62,7 @@ public enum PreferenceChange: Equatable, Sendable {
     case .accentColorLight(let value): set("accentColorLight", string(value))
     case .overviewStyle(let value): set("overviewStyle", value == .cards ? "cards" : nil)
     case .zoom(let value):
-      set("zoom", ZoomSteps.all.contains(value) && value != ZoomSteps.default ? .number(Double(value)) : nil)
+      set("zoom", ZoomSteps.isStep(value) && value != ZoomSteps.default ? .number(Double(value)) : nil)
     case .terminalTheme(let name, let variant):
       set("terminalTheme", string(name))
       set("terminalThemeVariant", variant == .light ? "light" : nil)

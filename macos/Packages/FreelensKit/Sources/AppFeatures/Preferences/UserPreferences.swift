@@ -63,7 +63,7 @@ public struct UserPreferences: Equatable, Sendable {
     accentColorDark = string("accentColorDark")
     accentColorLight = string("accentColorLight")
     overviewStyle = string("overviewStyle") == "cards" ? .cards : .charts
-    zoom = stored["zoom"]?.intValue.flatMap { ZoomSteps.all.contains($0) ? $0 : nil } ?? ZoomSteps.default
+    zoom = ZoomSteps.stored(stored["zoom"]?.intValue)
     terminalTheme = string("terminalTheme") ?? ""
     terminalThemeVariant = string("terminalThemeVariant") == "light" ? .light : .dark
     localeTimezone = nonEmpty("localeTimezone") ?? defaults.timezone
@@ -155,12 +155,6 @@ public enum TerminalThemeVariant: String, Sendable {
 
 public enum OverviewStyle: String, CaseIterable, Sendable {
   case charts, cards
-}
-
-/// The steps of the zoom, in percent (`features/zoom/common/zoom-steps.ts`).
-public enum ZoomSteps {
-  public static let all = [67, 75, 80, 90, 100, 110, 125, 150, 175, 200]
-  public static let `default` = 100
 }
 
 /// The limits of `logViewerPreferences.maxCombinedLogsPods`.
