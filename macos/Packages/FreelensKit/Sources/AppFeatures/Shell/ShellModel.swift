@@ -43,6 +43,8 @@ public final class ShellModel {
   public var hotbarAutoHide = false
   /// The zoom of the window in percent, one of `ZoomSteps.steps`.
   public var zoom = ZoomSteps.default
+  /// Whether the menu bar extra shows (`showTrayIcon`, on unless the user turned it off).
+  public var showTrayIcon = true
 
   public var statusBarStatus: StatusBarStatus = .default
   public var statusBarItems: [StatusBarItem] = []
@@ -84,6 +86,8 @@ public final class ShellModel {
   private static let hotbarStoreName = "lens-hotbar-store"
   private static let userStoreName = "lens-user-store"
 
+  /// Counts the reloads. A page that keeps data of its own loads it again when this changes.
+  public private(set) var reloadCount = 0
   @ObservationIgnored private var hotbarSync: CoreStoreSync?
   @ObservationIgnored private var userStoreSync: CoreStoreSync?
   @ObservationIgnored private var lastRoute: ShellRoute?
@@ -152,6 +156,15 @@ public final class ShellModel {
     }
   }
 
+  /// Loads the data of the window again, as Reload of the Electron app does for its page: the
+  /// hotbars, the preferences and the catalog come from main again, and `reloadCount` changes for
+  /// the pages that hold data of their own.
+  public func reload() {
+    reloadCount += 1
+    guard let messaging else { return }
+    Task { await connect(to: messaging) }
+  }
+
   public func disconnect() {
     if messaging != nil { connectionGeneration += 1 }
     messaging = nil
@@ -177,6 +190,7 @@ public final class ShellModel {
   func applyUserStore(_ json: JSONValue) {
     hotbarAutoHide = json["preferences"]?["hotbarAutoHide"] == .bool(true)
     zoom = ZoomSteps.stored(json["preferences"]?["zoom"]?.intValue)
+    showTrayIcon = json["preferences"]?["showTrayIcon"] != .bool(false)
   }
 
   func applyCatalog(_ payload: JSONValue) {

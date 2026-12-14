@@ -101,7 +101,7 @@ struct CommandPaletteView: View {
 }
 
 extension View {
-  /// Shows the command palette over this view and opens it with Shift+Cmd+P.
+  /// Shows the command palette over this view and is opened by the Command Palette item of the menu, which has Shift+Cmd+P.
   public func commandPalette(_ model: CommandPaletteModel) -> some View {
     overlay {
       if model.isOpen {
@@ -114,14 +114,6 @@ extension View {
             .id(model.mode)
         }
       }
-    }
-    .background {
-      // The menu bar has the same item and shortcut; this one works while the menu has none.
-      Button("Command Palette") { model.open() }
-        .keyboardShortcut("p", modifiers: [.command, .shift])
-        .opacity(0)
-        .frame(width: 0, height: 0)
-        .accessibilityHidden(true)
     }
     .confirmDialog(model.confirmations)
   }

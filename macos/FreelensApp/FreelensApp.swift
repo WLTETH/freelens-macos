@@ -15,32 +15,60 @@ struct FreelensApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
   var body: some Scene {
-    WindowGroup("Freelens") {
+    WindowGroup("Freelens", id: AppShell.windowID) {
       AppShellView(model: delegate.shell.model)
+        .registersWindowOpener(delegate.shell.windowOpener, windowID: AppShell.windowID)
         .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
         // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
         .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
     }
+    .commands {
+      ApplicationCommands(model: delegate.shell.applicationMenu)
+    }
     Settings {
       PreferencesView(model: delegate.shell.preferences)
     }
+    FreelensMenuBarExtra(
+      model: delegate.shell.trayMenu, opener: delegate.shell.windowOpener, windowID: AppShell.windowID,
+      isInserted: Binding(
+        get: { delegate.shell.model.showTrayIcon }, set: { delegate.shell.model.showTrayIcon = $0 }))
   }
 }
 
 /// Owns the shell for the life of the app, and stops the sidecar before the app quits. Started at
-/// login, the app shows no window, as the Electron app does; the Dock icon opens one.
+/// login, the app shows no window, as the Electron app does; the Dock icon opens one. Closing the
+/// last window quits the app only when the menu bar extra is off, as in Electron.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let shell = AppShell()
+  /// Set from a hidden start until a window shows: the window the launch closes must not quit the
+  /// app. AppKit may ask about the last window after `close()` returns, so it stays set until then.
+  private var isStartingHidden = false
+  private var windowObserver: (any NSObjectProtocol)?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // The open-application event of the launch is current here; in applicationWillFinishLaunching
     // it is not yet. SwiftUI has ordered the main window in, but not drawn it.
     let event = NSAppleEventManager.shared().currentAppleEvent
     guard StartHidden.applies(launchEvent: event, arguments: CommandLine.arguments) else { return }
+    isStartingHidden = true
+    windowObserver = NotificationCenter.default.addObserver(
+      forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated {
+        guard let self else { return }
+        self.isStartingHidden = false
+        if let observer = self.windowObserver { NotificationCenter.default.removeObserver(observer) }
+        self.windowObserver = nil
+      }
+    }
     for window in NSApp.windows where window.isVisible {
       window.close()
     }
+  }
+
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    !isStartingHidden && shell.model.quitsWhenLastWindowCloses
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -58,12 +86,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @MainActor
 @Observable
 final class AppShell {
+  static let windowID = "main"
+
   let model = ShellModel()
   let cluster: ClusterFeature
   /// The supervisor of the sidecar, or `nil` when the app bundle has no sidecar.
   @ObservationIgnored let supervisor: SidecarSupervisor?
   let navigation: NavigationFeature
   let preferences: PreferencesModel
+  let applicationMenu = ApplicationMenuModel()
+  let trayMenu = TrayMenuModel()
+  let windowOpener = WindowOpener()
+  /// Follows the pages that the sidecar navigates to, such as those of the menu items.
+  let sidecarNavigation: SidecarNavigation
   @ObservationIgnored private var connection: Task<Void, Never>?
   @ObservationIgnored private var features: [AnyObject] = []
 
@@ -85,24 +120,36 @@ final class AppShell {
     let navigation = NavigationFeature(model: model)
     navigation.deepLinks.showWindow = { NSApplication.shared.activate() }
     self.navigation = navigation
+    sidecarNavigation = SidecarNavigation(navigator: model.navigator, windowOpener: windowOpener)
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
     let launch = SidecarLocation.launchConfiguration()
     preferences.bundledHelmPath = launch.map(SidecarLocation.bundledHelmPath(of:)) ?? ""
     supervisor = launch.map {
       SidecarSupervisor(launch: $0, client: .init(name: "Freelens", version: version))
     }
+    configureMenus()
     guard let supervisor else { return }
+    let menus = SidecarMenus(applicationMenu: applicationMenu, trayMenu: trayMenu, navigation: sidecarNavigation)
     connection = Task { [model, cluster, preferences] in
       await Self.followSidecar(
-        supervisor, model: model, cluster: cluster, navigation: navigation, preferences: preferences)
+        supervisor, model: model, cluster: cluster, navigation: navigation, preferences: preferences, menus: menus)
     }
   }
 
-  /// Starts the sidecar, and connects the shell, the cluster frames, the navigation and the
-  /// preferences each time the sidecar is ready.
+  /// Back, Forward, Reload and the command palette act on the window, and Quit ends the app with
+  /// its sidecar; the sidecar has no window to act on.
+  private func configureMenus() {
+    applicationMenu.useLocalActions(of: model)
+    applicationMenu.startHiddenShortcuts()
+    applicationMenu.localActions["quit"] = { NSApp.terminate(nil) }
+    trayMenu.localActions = ["quit-app": { NSApp.terminate(nil) }]
+  }
+
+  /// Starts the sidecar, and connects the shell, the cluster frames, the navigation, the
+  /// preferences and the menus each time the sidecar is ready.
   private static func followSidecar(
     _ supervisor: SidecarSupervisor, model: ShellModel, cluster: ClusterFeature, navigation: NavigationFeature,
-    preferences: PreferencesModel
+    preferences: PreferencesModel, menus: SidecarMenus
   ) async {
     let states = await supervisor.states()
     await supervisor.start()
@@ -117,10 +164,12 @@ final class AppShell {
             continuation.yield(.connected(connection.channel))
             preferenceContinuation.yield(.connected(connection.channel))
             await navigation.connect(to: connection.channel)
+            await menus.connect(to: connection.channel)
           case .failed(.alreadyRunning):
             await MainActor.run { model.proxy = nil }
             continuation.yield(.disconnected)
             preferenceContinuation.yield(.disconnected)
+            await menus.disconnect()
             await AlreadyRunningAlert.show()
           case .waitingToRestart, .failed, .stopped:
             await MainActor.run { model.proxy = nil }
@@ -128,6 +177,7 @@ final class AppShell {
             continuation.yield(.disconnected)
             preferenceContinuation.yield(.disconnected)
             await navigation.disconnect()
+            await menus.disconnect()
           case .idle, .starting: break
           }
         }
@@ -139,6 +189,27 @@ final class AppShell {
     async let shell: Void = model.follow(events)
     async let settings: Void = preferences.follow(preferenceEvents)
     _ = await (shell, settings)
+  }
+}
+
+/// The menus of the app that follow the sidecar: the application menu and the menu bar extra, and
+/// the pages the sidecar navigates to.
+@MainActor
+struct SidecarMenus {
+  let applicationMenu: ApplicationMenuModel
+  let trayMenu: TrayMenuModel
+  let navigation: SidecarNavigation
+
+  func connect(to messaging: any ShellMessaging) {
+    applicationMenu.connect(to: messaging)
+    trayMenu.connect(to: messaging)
+    navigation.connect(to: messaging)
+  }
+
+  func disconnect() {
+    applicationMenu.disconnect()
+    trayMenu.disconnect()
+    navigation.disconnect()
   }
 }
 
