@@ -25,8 +25,14 @@ public struct ApplicationCommands: Commands {
     CommandGroup(replacing: .appInfo) { MenuSlotView(model: model, slot: .appInfo) }
     CommandGroup(after: .appSettings) { MenuSlotView(model: model, slot: .appExtras) }
     CommandGroup(replacing: .appTermination) { MenuSlotView(model: model, slot: .appTermination) }
-    CommandGroup(replacing: .newItem) { MenuSlotView(model: model, slot: .file) }
-    CommandGroup(replacing: .saveItem) { CloseWindowItemView(model: model) }
+    // Close Window shares the group of the File items: each group of the system menu adds a
+    // separator, so a group of its own would show two between Add Cluster and Close Window.
+    CommandGroup(replacing: .newItem) {
+      MenuSlotView(model: model, slot: .file)
+      Divider()
+      CloseWindowItemView(model: model)
+    }
+    CommandGroup(replacing: .saveItem) {}
     CommandGroup(after: .pasteboard) { MenuSlotView(model: model, slot: .edit) }
     CommandGroup(before: .toolbar) { MenuSlotView(model: model, slot: .view) }
     CommandGroup(replacing: .help) { MenuSlotView(model: model, slot: .help) }
