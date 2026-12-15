@@ -58,6 +58,15 @@ public final class ClusterResources {
     kinds.map(\.resource) + session.stores.resources
   }
 
+  /// The link of the object of a warning of the overview, which names its kind but not its API
+  /// version: the known kind of that name, in the core group first.
+  func link(of target: ClusterIssueTarget, in session: ClusterSession) -> ResourceLink? {
+    guard !target.kind.isEmpty, !target.name.isEmpty else { return nil }
+    let known = knownResources(in: session).filter { $0.kind == target.kind }
+    guard let resource = known.first(where: { $0.group.isEmpty }) ?? known.first else { return nil }
+    return ResourceLink(resource: resource, name: target.name, namespace: target.namespace)
+  }
+
   // MARK: Table settings
 
   var preferences: UserPreferencesAccess { UserPreferencesAccess(store: userStore) }

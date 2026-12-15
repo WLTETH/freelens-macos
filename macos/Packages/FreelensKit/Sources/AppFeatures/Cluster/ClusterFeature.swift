@@ -33,6 +33,11 @@ public final class ClusterFeature {
     frame.openEntitySettings = { [weak shell] id, tab in
       shell?.navigator.navigate(to: .entitySettings(entityId: id, tab: tab))
     }
+    frame.openObject = { [frame, resources] target, clusterId in
+      guard let session = frame.session(for: clusterId) else { return }
+      let link = target.selfLink ?? resources.link(of: target, in: session)?.path
+      if let link { session.detailsLink = session.detailsLink == link ? nil : link }
+    }
     frame.attach(to: shell)
     shell.builtInClusterSidebarItems = { [frame, weak shell] clusterId in
       shell.map { ClusterPageProvider.builtInItems(frame: frame, model: $0, clusterId: clusterId) } ?? []
@@ -62,20 +67,23 @@ struct ClusterPageProvider: ShellPageProvider {
     guard frame.isReady(clusterId) else {
       return AnyView(ClusterStatusView(frame: frame, clusterId: clusterId))
     }
-    let page = frame.page(for: route)
+    guard let page = frame.page(for: route) else { return nil }
+    let session = frame.session(for: clusterId)
+    let context = session.map { session in
+      ResourceContext(clusterId: clusterId, page: page, session: session, frame: frame, resources: resources) {
+        [weak model] path in
+        model?.navigator.navigate(toClusterPage: path, in: clusterId)
+      }
+    }
     if page == ClusterSidebarMenu.overviewPath {
-      return AnyView(ClusterOverviewView(frame: frame, clusterId: clusterId).id(clusterId))
+      let overview = AnyView(ClusterOverviewView(frame: frame, clusterId: clusterId))
+      // The warnings open the details of their objects over the overview.
+      guard let context else { return AnyView(overview.id(clusterId)) }
+      return AnyView(ResourcePageHost(context: context, content: overview).id(clusterId))
     }
     // A page of an extension is the extension's own, even at a path a feature also has.
     if case .extensionPage = route { return nil }
-    guard let page, let resourcePage = resources.page(for: page),
-      let session = frame.session(for: clusterId)
-    else { return nil }
-    let context = ResourceContext(
-      clusterId: clusterId, page: page, session: session, frame: frame, resources: resources
-    ) { [weak model] path in
-      model?.navigator.navigate(toClusterPage: path, in: clusterId)
-    }
+    guard let context, let resourcePage = resources.page(for: page) else { return nil }
     return AnyView(ResourcePageHost(context: context, content: resourcePage.content(context)).id(clusterId))
   }
 
