@@ -80,7 +80,7 @@ struct CommandPaletteView: View {
                   .frame(maxWidth: .infinity, alignment: .leading)
                   .padding(.horizontal, 12)
                   .padding(.vertical, 6)
-                  .background(index == highlighted ? Color.accentColor.opacity(0.25) : .clear)
+                  .background(index == highlighted ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.clear))
                   .contentShape(Rectangle())
               }
               .buttonStyle(.plain)

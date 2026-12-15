@@ -17,6 +17,7 @@ struct FreelensApp: App {
   var body: some Scene {
     WindowGroup("Freelens", id: AppShell.windowID) {
       AppShellView(model: delegate.shell.model)
+        .themeAccent(delegate.shell.preferences)
         .registersWindowOpener(delegate.shell.windowOpener, windowID: AppShell.windowID)
         .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
         // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
@@ -27,6 +28,7 @@ struct FreelensApp: App {
     }
     Settings {
       PreferencesView(model: delegate.shell.preferences)
+        .themeAccent(delegate.shell.preferences)
     }
     FreelensMenuBarExtra(
       model: delegate.shell.trayMenu, opener: delegate.shell.windowOpener, windowID: AppShell.windowID,
@@ -45,6 +47,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// app. AppKit may ask about the last window after `close()` returns, so it stays set until then.
   private var isStartingHidden = false
   private var windowObserver: (any NSObjectProtocol)?
+
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    // The variant of the last run, before the sidecar answers.
+    ThemeAppearance.apply(ThemeAppearance.stored())
+  }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     // The open-application event of the launch is current here; in applicationWillFinishLaunching
@@ -109,6 +116,10 @@ final class AppShell {
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
     model.pageProviders.append(PreferencesPageProvider(preferences: preferences))
     preferences.onOpenAtLoginChange = { LoginItem.set($0) }
+    preferences.onThemeVariantChange = {
+      ThemeAppearance.store($0)
+      ThemeAppearance.apply($0)
+    }
     // The sidecar takes the focus to show its file dialogs in front; take it back when they close.
     preferences.onDialogClosed = { NSApp.activate() }
     cluster.install()

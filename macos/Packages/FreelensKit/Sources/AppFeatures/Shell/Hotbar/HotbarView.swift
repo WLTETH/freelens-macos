@@ -54,7 +54,7 @@ struct HotbarView: View {
     .overlay {
       if isTargeted {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
-          .strokeBorder(Color.accentColor, lineWidth: 2)
+          .strokeBorder(.tint, lineWidth: 2)
           .padding(-3)
       }
     }
@@ -115,7 +115,7 @@ struct HotbarIconButton: View {
       .overlay {
         if isActive {
           RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .strokeBorder(Color.accentColor, lineWidth: 2)
+            .strokeBorder(.tint, lineWidth: 2)
             .padding(-3)
         }
       }
@@ -174,7 +174,7 @@ struct ClusterLight: View {
 
   var body: some View {
     Circle()
-      .fill(isConnected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.background))
+      .fill(isConnected ? AnyShapeStyle(.tint) : AnyShapeStyle(.background))
       .overlay(Circle().strokeBorder(.secondary, lineWidth: isConnected ? 0 : 1))
       .frame(width: 8, height: 8)
       .accessibilityHidden(true)

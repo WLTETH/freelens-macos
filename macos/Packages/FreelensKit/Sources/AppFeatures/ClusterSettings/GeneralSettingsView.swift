@@ -174,7 +174,7 @@ struct GeneralSettingsView: View {
         Circle().fill(fill).frame(width: 22, height: 22)
           .overlay { if selected { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
           .padding(2)
-          .overlay { Circle().strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2) }
+          .overlay { Circle().strokeBorder(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 2) }
       }
       .buttonStyle(.plain)
       .help(help)
@@ -184,7 +184,7 @@ struct GeneralSettingsView: View {
       Button(name, action: action)
         .buttonStyle(.bordered)
         .controlSize(.small)
-        .tint(selected ? .accentColor : nil)
+        .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
         .help(help)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

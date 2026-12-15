@@ -49,13 +49,13 @@ public enum EntityAvatarStyle {
 
   /// The background of an avatar: the color the entity names, transparent for an image, and the
   /// seeded color otherwise.
-  public static func background(named background: String?, hasImage: Bool, seed: String) -> Color {
+  public static func background(named background: String?, hasImage: Bool, seed: String) -> AnyShapeStyle {
     if let background, !background.isEmpty {
-      if background == "transparent" { return .clear }
-      if background.hasPrefix("var(--primary") { return .accentColor }
-      if let color = color(hex: background) { return color }
+      if background == "transparent" { return AnyShapeStyle(Color.clear) }
+      if background.hasPrefix("var(--primary") { return AnyShapeStyle(.tint) }
+      if let color = color(hex: background) { return AnyShapeStyle(color) }
     }
-    return hasImage ? .clear : seededColor(for: seed)
+    return AnyShapeStyle(hasImage ? Color.clear : seededColor(for: seed))
   }
 
   /// A color written as `#rgb`, `#rrggbb` or `#rrggbbaa`.

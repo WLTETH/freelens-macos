@@ -172,7 +172,7 @@ private struct TopLevelReorder: ViewModifier {
         }
         .overlay(alignment: .top) {
           if dropTarget == node.id {
-            Rectangle().fill(Color.accentColor).frame(height: 2)
+            Rectangle().fill(.tint).frame(height: 2)
           }
         }
     } else {
