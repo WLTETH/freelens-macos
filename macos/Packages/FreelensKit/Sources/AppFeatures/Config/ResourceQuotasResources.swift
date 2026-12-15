@@ -116,10 +116,13 @@ struct ResourceQuotaDetailsSection: View {
                 .foregroundStyle(.secondary)
             }
             if let percent = usage.percent, let numbers = usage.numbers {
-              ProgressView(value: numbers.max == 0 ? 1 : min(numbers.current, numbers.max), total: numbers.max == 0 ? 1 : numbers.max)
-                .help(usage.tooltip ?? "")
-                .accessibilityLabel(usage.name)
-                .accessibilityValue("\(usage.tooltip ?? "") \(ConfigText.number(percent.rounded()))%")
+              ProgressView(
+                value: numbers.max == 0 ? 1 : min(numbers.current, numbers.max),
+                total: numbers.max == 0 ? 1 : numbers.max
+              )
+              .help(usage.tooltip ?? "")
+              .accessibilityLabel(usage.name)
+              .accessibilityValue("\(usage.tooltip ?? "") \(ConfigText.number(percent.rounded()))%")
             }
           }
           .accessibilityElement(children: .combine)
@@ -241,7 +244,13 @@ struct AddQuotaDialog: View {
         .padding([.top, .horizontal], 20)
         .padding(.bottom, 8)
       Form {
-        TextField("Name", text: Binding { model.name } set: { model.setName($0) }, prompt: Text("ResourceQuota name"))
+        TextField(
+          "Name",
+          text: Binding {
+            model.name
+          } set: {
+            model.setName($0)
+          }, prompt: Text("ResourceQuota name"))
         if !model.name.isEmpty, !AddSecretModel.isSystemName(model.name) {
           Text(AddSecretModel.systemNameMessage)
             .font(.caption)
@@ -256,8 +265,15 @@ struct AddQuotaDialog: View {
               Text("Select a quota..").tag(String?.none)
               ForEach(AddQuotaModel.quotaNames, id: \.self) { Text($0).tag(String?.some($0)) }
             }
-            TextField("Value", text: Binding { model.input } set: { model.setInput($0) })
-              .onSubmit { model.setQuota() }
+            TextField(
+              "Value",
+              text: Binding {
+                model.input
+              } set: {
+                model.setInput($0)
+              }
+            )
+            .onSubmit { model.setQuota() }
             Button {
               model.setQuota()
             } label: {

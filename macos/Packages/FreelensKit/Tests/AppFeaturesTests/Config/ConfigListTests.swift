@@ -77,9 +77,10 @@ import Testing
     let old = ConfigFixtures.configMap("old")
     var newer = old
     newer.metadata.creationTimestamp = "2026-02-01T10:00:00Z"
-    #expect(ListSorting.sorted([old, newer], by: age, direction: .asc).map(\.metadata.creationTimestamp) == [
-      "2026-02-01T10:00:00Z", "2026-01-01T10:00:00Z",
-    ])
+    #expect(
+      ListSorting.sorted([old, newer], by: age, direction: .asc).map(\.metadata.creationTimestamp) == [
+        "2026-02-01T10:00:00Z", "2026-01-01T10:00:00Z",
+      ])
   }
 
   @Test func listsTheKeysInTheOrderOfTheObject() {

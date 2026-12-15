@@ -29,7 +29,8 @@ enum PodDisruptionBudgetsResources {
   }
 
   static var kind: ResourceKind<PodDisruptionBudget> {
-    ResourceKind(PodDisruptionBudget.self, details: { budget, _ in AnyView(PodDisruptionBudgetDetailsSection(budget: budget)) })
+    ResourceKind(
+      PodDisruptionBudget.self, details: { budget, _ in AnyView(PodDisruptionBudgetDetailsSection(budget: budget)) })
   }
 
   static var list: ResourceList<PodDisruptionBudget> {

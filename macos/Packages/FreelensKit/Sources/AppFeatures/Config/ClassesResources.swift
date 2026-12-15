@@ -28,7 +28,9 @@ enum PriorityClassesResources {
   }
 
   static var kind: ResourceKind<PriorityClass> {
-    ResourceKind(PriorityClass.self, details: { priorityClass, _ in AnyView(PriorityClassDetailsSection(priorityClass: priorityClass)) })
+    ResourceKind(
+      PriorityClass.self,
+      details: { priorityClass, _ in AnyView(PriorityClassDetailsSection(priorityClass: priorityClass)) })
   }
 
   static var list: ResourceList<PriorityClass> {
@@ -82,7 +84,9 @@ enum RuntimeClassesResources {
   }
 
   static var kind: ResourceKind<RuntimeClass> {
-    ResourceKind(RuntimeClass.self, details: { runtimeClass, _ in AnyView(RuntimeClassDetailsSection(runtimeClass: runtimeClass)) })
+    ResourceKind(
+      RuntimeClass.self, details: { runtimeClass, _ in AnyView(RuntimeClassDetailsSection(runtimeClass: runtimeClass)) }
+    )
   }
 
   static var list: ResourceList<RuntimeClass> {
@@ -131,7 +135,9 @@ enum TolerationColumn: String, CaseIterable {
 
   /// The tolerations in the order of a sort; the order of the object when there is none.
   static func sorted(_ tolerations: [Toleration], by sort: ListSortParams) -> [Toleration] {
-    guard let id = sort.sortBy, let column = TolerationColumn(rawValue: id), column.isSortable else { return tolerations }
+    guard let id = sort.sortBy, let column = TolerationColumn(rawValue: id), column.isSortable else {
+      return tolerations
+    }
     let direction = sort.orderBy ?? .asc
     return tolerations.enumerated().sorted { left, right in
       let result = SortKey.compare(column.sortKey(left.element), column.sortKey(right.element), direction: direction)

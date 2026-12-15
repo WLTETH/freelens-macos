@@ -100,7 +100,9 @@ enum SecretCertificates {
   static func expiry(notAfter: Double, now: Double) -> Expiry {
     let remaining = notAfter - now
     if remaining <= 0 {
-      return Expiry(text: "\(KubeDuration.format(milliseconds: -remaining, compact: false)) ago", isExpired: true, expiresSoon: false)
+      return Expiry(
+        text: "\(KubeDuration.format(milliseconds: -remaining, compact: false)) ago", isExpired: true,
+        expiresSoon: false)
     }
     return Expiry(
       text: "in \(KubeDuration.format(milliseconds: remaining, compact: false))", isExpired: false,
@@ -192,7 +194,8 @@ private struct CertificateDetails: View {
       DetailRow("Expires") {
         // The expiry moves on while the details stay open: every second while the duration shows
         // seconds, under three hours away, and every minute otherwise.
-        let interval: TimeInterval = abs(certificate.notAfter - Date().timeIntervalSince1970 * 1000) < 3 * 3600 * 1000 ? 1 : 60
+        let interval: TimeInterval =
+          abs(certificate.notAfter - Date().timeIntervalSince1970 * 1000) < 3 * 3600 * 1000 ? 1 : 60
         TimelineView(.periodic(from: .now, by: interval)) { timeline in
           let expiry = SecretCertificates.expiry(
             notAfter: certificate.notAfter, now: timeline.date.timeIntervalSince1970 * 1000)

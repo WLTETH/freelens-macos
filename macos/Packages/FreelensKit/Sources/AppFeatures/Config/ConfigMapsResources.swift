@@ -123,7 +123,12 @@ struct ConfigMapDetailsSection: View {
         DetailSectionTitle("Data")
         ForEach(model.keys, id: \.self) { key in
           ConfigValueEditor(
-            name: key, text: Binding { model.values[key] ?? "" } set: { model.edit(key, to: $0) },
+            name: key,
+            text: Binding {
+              model.values[key] ?? ""
+            } set: {
+              model.edit(key, to: $0)
+            },
             copyText: model.values[key] ?? "")
         }
         Button {

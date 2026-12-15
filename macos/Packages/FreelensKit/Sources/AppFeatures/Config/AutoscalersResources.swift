@@ -79,7 +79,8 @@ enum HPAMetrics {
     guard let metric else { return nil }
     switch metric.type {
     case "Resource": return metric.resource?["name"]?.stringValue
-    case "Pods": return nonEmpty(metric.pods?["metricName"]?.stringValue) ?? metric.pods?["metric"]?["name"]?.stringValue
+    case "Pods":
+      return nonEmpty(metric.pods?["metricName"]?.stringValue) ?? metric.pods?["metric"]?["name"]?.stringValue
     case "Object":
       return nonEmpty(metric.object?["metricName"]?.stringValue) ?? metric.object?["metric"]?["name"]?.stringValue
     case "External":
@@ -264,7 +265,8 @@ struct HorizontalPodAutoscalerDetailsSection: View {
         ResourceCells.link(
           "\(reference.kind)/\(reference.name)",
           to: context.link(
-            kind: reference.kind, apiVersion: reference.apiVersion, name: reference.name, parentNamespace: hpa.namespace),
+            kind: reference.kind, apiVersion: reference.apiVersion, name: reference.name, parentNamespace: hpa.namespace
+          ),
           context: context)
       }
     }
@@ -401,7 +403,8 @@ enum VPADetails {
       let controlled = policy.controlledResources ?? []
       return ContainerPolicy(
         title: "Container Policy for \(policy.containerName ?? "<unknown>")", mode: policy.mode ?? "Auto",
-        resources: resources, controlledResources: controlled.isEmpty ? "cpu, memory" : controlled.joined(separator: ", "),
+        resources: resources,
+        controlledResources: controlled.isEmpty ? "cpu, memory" : controlled.joined(separator: ", "),
         controlledValues: policy.controlledValues ?? "RequestsAndLimits")
     }
   }

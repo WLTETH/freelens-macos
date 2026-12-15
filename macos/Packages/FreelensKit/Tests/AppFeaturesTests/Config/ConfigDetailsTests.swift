@@ -47,7 +47,8 @@ import Testing
 @Suite struct ResourceQuotaDetailsTests {
   private func quota(hard: String, used: String) -> ResourceQuota {
     ConfigFixtures.object(
-      #"{"metadata":{"name":"q","namespace":"team"},"spec":{"scopeSelector":{"matchExpressions":[{"operator":"In","scopeName":"PriorityClass","values":["high","low"]}]}},"status":{"hard":\#(hard),"used":\#(used)}}"#)
+      #"{"metadata":{"name":"q","namespace":"team"},"spec":{"scopeSelector":{"matchExpressions":[{"operator":"In","scopeName":"PriorityClass","values":["high","low"]}]}},"status":{"hard":\#(hard),"used":\#(used)}}"#
+    )
   }
 
   @Test func showsTheUsedAndHardValuesWithTheUsage() {
@@ -190,7 +191,10 @@ import Testing
 
   @Test func namesEachMetricInTheDetails() {
     let rows = HPAMetrics.rows(of: v2)
-    #expect(rows.map(\.name) == ["Resource cpu on Pods", "packets on Pods", "requests", "queue on {\"matchLabels\":{\"q\":\"a\"}}"])
+    #expect(
+      rows.map(\.name) == [
+        "Resource cpu on Pods", "packets on Pods", "requests", "queue on {\"matchLabels\":{\"q\":\"a\"}}",
+      ])
     #expect(rows[2].target == HPAMetrics.Row.Target(kind: "Ingress", name: "main", apiVersion: "networking.k8s.io/v1"))
     #expect(rows[2].title == "requests on Ingress/main")
     #expect(rows.map(\.values) == ["45% / 70%", "900 / 1k", "1500 / 2k", "12 / 30 (avg)"])
@@ -215,8 +219,10 @@ import Testing
 @Suite struct ConditionsTests {
   private func conditions() -> [KubeCondition] {
     [
-      KubeCondition(type: "AbleToScale", status: "True", reason: "Ready", message: "ok", lastTransitionTime: "2026-01-01T10:00:00Z"),
-      KubeCondition(type: "ScalingActive", status: "False", reason: "Failed", lastTransitionTime: "2026-01-02T10:00:00Z"),
+      KubeCondition(
+        type: "AbleToScale", status: "True", reason: "Ready", message: "ok", lastTransitionTime: "2026-01-01T10:00:00Z"),
+      KubeCondition(
+        type: "ScalingActive", status: "False", reason: "Failed", lastTransitionTime: "2026-01-02T10:00:00Z"),
       KubeCondition(type: "ScalingLimited", status: "True", lastTransitionTime: "2026-01-02T10:00:00Z"),
       KubeCondition(type: "Ready", status: "False", lastTransitionTime: "2026-01-01T10:00:00Z"),
     ]
@@ -566,7 +572,10 @@ import Testing
           [
             "key": "tls.crt",
             "certificates": [
-              ["issuer": "CN=Root", "dnsNames": [], "ipAddresses": [], "serialNumber": "01", "notBefore": 1, "notAfter": 2]
+              [
+                "issuer": "CN=Root", "dnsNames": [], "ipAddresses": [], "serialNumber": "01", "notBefore": 1,
+                "notAfter": 2,
+              ]
             ],
           ]
         ],

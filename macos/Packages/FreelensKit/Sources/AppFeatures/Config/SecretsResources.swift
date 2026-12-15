@@ -160,7 +160,12 @@ struct SecretDetailsSection: View {
         DetailSectionTitle("Data")
         ForEach(model.keys, id: \.self) { key in
           ConfigValueEditor(
-            name: key, text: Binding { model.displayValue(key) } set: { model.edit(key, to: $0) },
+            name: key,
+            text: Binding {
+              model.displayValue(key)
+            } set: {
+              model.edit(key, to: $0)
+            },
             copyText: model.valueToCopy(key)
           ) {
             if model.canToggle(key) {
@@ -176,7 +181,9 @@ struct SecretDetailsSection: View {
           }
         }
         Button {
-          Task { await model.save(secret, client: context.session.client, notifications: context.resources.notifications) }
+          Task {
+            await model.save(secret, client: context.session.client, notifications: context.resources.notifications)
+          }
         } label: {
           if model.isSaving {
             ProgressView().controlSize(.small)
@@ -189,7 +196,8 @@ struct SecretDetailsSection: View {
         .padding(.vertical, 8)
       }
       SecretCertificatesView(
-        blocks: SecretCertificates.blocks(keys: model.keys, values: model.values), messaging: context.resources.messaging)
+        blocks: SecretCertificates.blocks(keys: model.keys, values: model.values),
+        messaging: context.resources.messaging)
     }
     .onChange(of: secret.data) { _, data in model.update(data: data) }
   }
@@ -366,11 +374,21 @@ struct AddSecretDialog: View {
             ForEach(model.fields(section)) { field in
               HStack(alignment: .top) {
                 TextField(
-                  "Name", text: Binding { field.key } set: { model.setField(section, id: field.id, key: $0) }
+                  "Name",
+                  text: Binding {
+                    field.key
+                  } set: {
+                    model.setField(section, id: field.id, key: $0)
+                  }
                 )
                 .disabled(field.isRequired)
                 TextField(
-                  "Value", text: Binding { field.value } set: { model.setField(section, id: field.id, value: $0) },
+                  "Value",
+                  text: Binding {
+                    field.value
+                  } set: {
+                    model.setField(section, id: field.id, value: $0)
+                  },
                   axis: .vertical
                 )
                 .lineLimit(1...5)

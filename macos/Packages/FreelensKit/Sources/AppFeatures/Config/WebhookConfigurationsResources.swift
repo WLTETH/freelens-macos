@@ -42,7 +42,9 @@ enum MutatingWebhookConfigurationsResources {
   static var kind: ResourceKind<MutatingWebhookConfiguration> {
     ResourceKind(
       MutatingWebhookConfiguration.self,
-      details: { config, _ in AnyView(WebhookConfigurationDetailsSection(apiVersion: config.apiVersion, webhooks: config.webhooks ?? [])) })
+      details: { config, _ in
+        AnyView(WebhookConfigurationDetailsSection(apiVersion: config.apiVersion, webhooks: config.webhooks ?? []))
+      })
   }
 
   static var list: ResourceList<MutatingWebhookConfiguration> {
@@ -68,7 +70,9 @@ enum ValidatingWebhookConfigurationsResources {
   static var kind: ResourceKind<ValidatingWebhookConfiguration> {
     ResourceKind(
       ValidatingWebhookConfiguration.self,
-      details: { config, _ in AnyView(WebhookConfigurationDetailsSection(apiVersion: config.apiVersion, webhooks: config.webhooks ?? [])) })
+      details: { config, _ in
+        AnyView(WebhookConfigurationDetailsSection(apiVersion: config.apiVersion, webhooks: config.webhooks ?? []))
+      })
   }
 
   static var list: ResourceList<ValidatingWebhookConfiguration> {

@@ -90,7 +90,8 @@ enum ConfigFixtures {
 
   static func metadata(_ name: String, namespace: String? = "default", extra: String = "") -> String {
     let namespaceJSON = namespace.map { #","namespace":"\#($0)""# } ?? ""
-    return #""metadata":{"name":"\#(name)"\#(namespaceJSON),"uid":"uid-\#(name)","resourceVersion":"7","creationTimestamp":"2026-01-01T10:00:00Z","labels":{"app":"web"}\#(extra)}"#
+    return
+      #""metadata":{"name":"\#(name)"\#(namespaceJSON),"uid":"uid-\#(name)","resourceVersion":"7","creationTimestamp":"2026-01-01T10:00:00Z","labels":{"app":"web"}\#(extra)}"#
   }
 
   static func configMap(_ name: String = "settings", data: String = #"{"a":"1","b":"two"}"#) -> ConfigMap {
