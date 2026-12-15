@@ -6,6 +6,7 @@
 import AppKit
 import Foundation
 import SidecarClient
+import SwiftUI
 import Testing
 
 @testable import AppFeatures
@@ -65,5 +66,14 @@ import Testing
     model.change(.accentColorDark(nil))
     #expect(model.accentColor(isDark: true) == model.themes.theme(named: model.preferences.theme).colors(for: .dark)?.primary)
     #expect(model.accentColor(isDark: false) == "#00ff00")
+  }
+}
+
+@Suite struct AvatarAccentTests {
+  @Test func anAvatarOfThePrimaryColorTakesTheTint() {
+    let style = EntityAvatarStyle.background(named: "var(--primary)", hasImage: false, seed: "x")
+    let hex = EntityAvatarStyle.background(named: "#ff0000", hasImage: false, seed: "x")
+    #expect(String(describing: style).contains("Tint"))
+    #expect(!String(describing: hex).contains("Tint"))
   }
 }
