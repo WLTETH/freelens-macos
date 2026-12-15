@@ -156,14 +156,14 @@ import Testing
     let session = ResourceKitFixtures.session(transport: transport)
     let model = WorkloadsOverviewModel()
     let task = Task { await model.run(session: session) }
-    await waitUntil { transport.requests.filter { $0.path.contains("watch=1") }.count == 8 }
+    await waitUntilLoaded { transport.requests.filter { $0.path.contains("watch=1") }.count == 8 }
     let listed = transport.requests.filter { !$0.path.contains("watch=1") }.map {
       String($0.path.split(separator: "?")[0])
     }
     for plural in ["pods", "deployments", "daemonsets", "statefulsets", "replicasets", "jobs", "cronjobs", "events"] {
       #expect(listed.contains { $0.hasSuffix("/namespaces/default/\(plural)") }, "\(plural) was not listed")
     }
-    await waitUntil { !model.deployments.items.isEmpty }
+    await waitUntilLoaded { !model.deployments.items.isEmpty }
     let cards = model.summaries(filter: session.selection.filter) { _, _ in true }
     #expect(cards[1].total == 1)
     task.cancel()

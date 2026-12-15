@@ -153,3 +153,13 @@ enum WorkloadFixtures {
     )
   }
 }
+
+/// Waits until the condition holds. The limit is long, because a loaded machine runs the watch tasks late;
+/// a test that waits for nothing never reaches it.
+@MainActor
+func waitUntilLoaded(_ condition: @MainActor () -> Bool) async {
+  let deadline = ContinuousClock.now + .seconds(60)
+  while !condition(), ContinuousClock.now < deadline {
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+}
