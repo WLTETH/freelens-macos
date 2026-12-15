@@ -304,6 +304,9 @@ struct PodContainerDetails: View {
         if isDefault { Text("(default)").foregroundStyle(.secondary) }
       }
       .padding(.vertical, 6)
+      if container.type == .ephemeralContainers {
+        PodDebugContainerActions(pod: pod, container: container.name, context: context)
+      }
       if let status {
         DetailRow("Status") {
           Text(PodDisplay.stateSummary(container, status, state: state.isEmpty ? "unknown" : state))
