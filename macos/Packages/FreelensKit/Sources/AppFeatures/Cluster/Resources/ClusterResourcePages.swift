@@ -10,6 +10,7 @@ enum ClusterResourcePages {
   static var all: [[ClusterResourceRegistration]] {
     [
       EventsResources.registrations,
+      ConfigResources.registrations,
     ]
   }
 }

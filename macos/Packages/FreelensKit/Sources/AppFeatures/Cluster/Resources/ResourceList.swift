@@ -20,6 +20,11 @@ public struct ResourceList<T: KubeModel> {
   public var tableId: String
   /// The name in the placeholder of the search field, "Search Events...". The title by default.
   public var resourceName: String?
+  /// The whole placeholder of the search field, for the lists whose header customizes it, such as
+  /// "Search...". It wins over `resourceName`.
+  public var searchPlaceholder: String?
+  /// The button that adds an object, with the dialog it opens (`addRemoveButtons.onAdd`).
+  public var add: ResourceAdd?
   /// The columns, in order. The list adds a last column with the menu of each row.
   public var columns: (ResourceContext) -> [ResourceColumn<T>]
   /// The texts of an object that the search looks at. Without any, the list has no search field.
@@ -37,6 +42,7 @@ public struct ResourceList<T: KubeModel> {
 
   public init(
     kind: ResourceKind<T>, title: String, tableId: String, resourceName: String? = nil,
+    searchPlaceholder: String? = nil, add: ResourceAdd? = nil,
     searchFilters: [SearchFilter<T>] = [{ $0.searchFields }], defaultSort: ListSortParams = ListSortParams(),
     isConfigurable: Bool = false, defaultHiddenColumns: Set<String> = [], isSelectable: Bool = true,
     info: ((ResourceContext) -> AnyView)? = nil, columns: @escaping (ResourceContext) -> [ResourceColumn<T>]
@@ -45,6 +51,8 @@ public struct ResourceList<T: KubeModel> {
     self.title = title
     self.tableId = tableId
     self.resourceName = resourceName
+    self.searchPlaceholder = searchPlaceholder
+    self.add = add
     self.columns = columns
     self.searchFilters = searchFilters
     self.defaultSort = defaultSort
@@ -55,7 +63,23 @@ public struct ResourceList<T: KubeModel> {
   }
 
   /// The placeholder of the search field.
-  public var searchPrompt: String { "Search \(resourceName ?? title)..." }
+  public var searchPrompt: String { searchPlaceholder ?? "Search \(resourceName ?? title)..." }
+}
+
+/// The add button of a list and the dialog it opens. The dialog gets the context and a function
+/// that closes it.
+@MainActor
+public struct ResourceAdd {
+  /// The tooltip of the button, such as "Create new Secret".
+  public var help: String
+  public var dialog: (_ context: ResourceContext, _ close: @escaping @MainActor () -> Void) -> AnyView
+
+  public init(
+    help: String, dialog: @escaping (_ context: ResourceContext, _ close: @escaping @MainActor () -> Void) -> AnyView
+  ) {
+    self.help = help
+    self.dialog = dialog
+  }
 }
 
 /// The page of a `ResourceList`: the table with its search, sort, columns and menus, the namespace
@@ -67,6 +91,7 @@ struct ResourceListPage<T: KubeModel>: View {
 
   @State private var model = ResourceListModel<T>()
   @State private var selection: Set<String> = []
+  @State private var isAdding = false
 
   private var session: ClusterSession { context.session }
   private var resources: ClusterResources { context.resources }
@@ -99,6 +124,11 @@ struct ResourceListPage<T: KubeModel>: View {
         }
       }
     }
+    .sheet(isPresented: $isAdding) {
+      if let add = list.add {
+        add.dialog(context) { isAdding = false }
+      }
+    }
     .task(id: context.clusterId) {
       await model.run(store: list.kind.store(in: session), session: session)
     }
@@ -122,7 +152,8 @@ struct ResourceListPage<T: KubeModel>: View {
     let context = context
     return ListActions(
       rowMenu: { row in kind.menu(for: row.object, context: context) },
-      remove: list.isSelectable && kind.isRemovable ? Self.remove(kind: kind, client: context.session.client) : nil)
+      remove: list.isSelectable && kind.isRemovable ? Self.remove(kind: kind, client: context.session.client) : nil,
+      add: list.add.map { _ in { isAdding = true } }, addHelp: list.add?.help ?? "Add")
   }
 
   /// Deletes the rows together, as `removeItems` of the store.
