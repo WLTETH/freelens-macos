@@ -132,11 +132,12 @@ enum WorkloadLogic {
     cronJob.isNeverRun ? "never" : cronJob.schedule
   }
 
-  /// The tooltip and the detail of a schedule: the schedule with its white space collapsed, and
-  /// whether it never runs (`getScheduleFullDescription`, without the spelled out cron text).
+  /// The tooltip and the detail of a schedule: the schedule with its white space collapsed and the
+  /// cron text spelled out, as `getScheduleFullDescription` does.
   static func scheduleDescription(of cronJob: CronJob) -> String {
-    let schedule = cronJob.schedule.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    return cronJob.isNeverRun ? "\(schedule) (never ran)" : schedule
+    let schedule = cronJob.schedule.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+    let spelled = CronDescription.humanize(schedule)
+    return "\(schedule) (\(spelled)\(cronJob.isNeverRun ? ", never ran" : ""))"
   }
 
   /// `getLastScheduleTime`: how long ago the cron job last ran, or `-`.

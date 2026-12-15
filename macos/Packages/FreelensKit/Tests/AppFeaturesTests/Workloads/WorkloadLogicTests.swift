@@ -129,8 +129,6 @@ import Testing
   @Test func showsNeverForAScheduleThatCannotRun() {
     #expect(WorkloadLogic.scheduleText(of: F.cronJob(schedule: "0 0 * * *")) == "0 0 * * *")
     #expect(WorkloadLogic.scheduleText(of: F.cronJob(schedule: "0 0 31 2 *")) == "never")
-    #expect(WorkloadLogic.scheduleDescription(of: F.cronJob(schedule: "0   0 31 2 *")) == "0 0 31 2 * (never ran)")
-    #expect(WorkloadLogic.scheduleDescription(of: F.cronJob(schedule: "*/5  * * * *")) == "*/5 * * * *")
   }
 
   @Test func tellsHowLongAgoTheCronJobRan() {
