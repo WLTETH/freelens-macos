@@ -144,6 +144,29 @@ public struct ResourceMetaSection<T: KubeModel>: View {
         }
       }
     }
+    if let managedFields = metadata.managedFields, !managedFields.isEmpty {
+      DetailRow("Managed Fields") {
+        VStack(alignment: .leading, spacing: 0) {
+          ForEach(Array(metadata.managedFieldsEntries.enumerated()), id: \.offset) { _, entry in
+            ResourceYAMLToggle(
+              label: Self.managedFieldsLabel(entry),
+              tooltip: entry.time.map { ResourceTimestampText.text($0, now: .now) },
+              text: Self.managedFieldsYAML(entry))
+          }
+        }
+      }
+    }
+  }
+
+  /// `ManagedFieldEntryLabel`: "manager: operation", and the subresource in parentheses.
+  static func managedFieldsLabel(_ entry: KubeManagedFieldsEntry) -> String {
+    let subresource = entry.subresource.flatMap { $0.isEmpty ? nil : " (\($0))" } ?? ""
+    return "\(entry.manager): \(entry.operation)\(subresource)"
+  }
+
+  /// The fields of an entry as YAML; nothing when it has none, as `yaml.dump(undefined)`.
+  static func managedFieldsYAML(_ entry: KubeManagedFieldsEntry) -> String {
+    entry.fieldsV1.map(KubeYAML.dump) ?? ""
   }
 
   /// `formatLastAppliedConfiguration`: `kubectl apply` stores the manifest as JSON, which shows as
@@ -286,12 +309,17 @@ public struct ResourceTimestampText: View {
   public var body: some View {
     if let timestamp, ResourceTime.parse(timestamp) != nil {
       TimelineView(.periodic(from: .now, by: 1)) { timeline in
-        Text(
-          "\(KubeAge.text(creationTimestamp: timestamp, now: timeline.date)) ago (\(ResourceDates.locale(timestamp)))")
+        Text(Self.text(timestamp, now: timeline.date))
       }
     } else {
-      Text("<unknown>")
+      Text(Self.text(timestamp, now: .now))
     }
+  }
+
+  /// The text the view shows at `now`.
+  static func text(_ timestamp: String?, now: Date) -> String {
+    guard let timestamp, ResourceTime.parse(timestamp) != nil else { return "<unknown>" }
+    return "\(KubeAge.text(creationTimestamp: timestamp, now: now)) ago (\(ResourceDates.locale(timestamp)))"
   }
 }
 

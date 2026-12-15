@@ -4,9 +4,10 @@
  */
 
 import Foundation
+import SidecarClient
 
 /// `metadata` of an object, as `KubeJsonApiObjectMetadata` of `packages/kube-object`. Fields the
-/// views do not show (`managedFields`, `clusterName`) are not decoded.
+/// views do not show (`clusterName`) are not decoded.
 public struct KubeMetadata: Codable, Sendable, Equatable {
   public var name: String
   public var namespace: String?
@@ -21,6 +22,8 @@ public struct KubeMetadata: Codable, Sendable, Equatable {
   public var annotations: [String: String]?
   public var finalizers: [String]?
   public var ownerReferences: [KubeOwnerReference]?
+  /// The entries of `managedFields` as the API server sent them; `managedFieldsEntries` reads them.
+  public var managedFields: [JSONValue]?
 
   public init(
     name: String = "", namespace: String? = nil, uid: String? = nil, resourceVersion: String? = nil,
@@ -43,7 +46,7 @@ public struct KubeMetadata: Codable, Sendable, Equatable {
 
   private enum CodingKeys: String, CodingKey {
     case name, namespace, uid, resourceVersion, selfLink, generateName, generation, creationTimestamp
-    case deletionTimestamp, labels, annotations, finalizers, ownerReferences
+    case deletionTimestamp, labels, annotations, finalizers, ownerReferences, managedFields
   }
 
   public init(from decoder: Decoder) throws {
@@ -62,6 +65,38 @@ public struct KubeMetadata: Codable, Sendable, Equatable {
     annotations = try values.decodeIfPresent([String: String].self, forKey: .annotations)
     finalizers = try values.decodeIfPresent([String].self, forKey: .finalizers)
     ownerReferences = try values.decodeIfPresent([KubeOwnerReference].self, forKey: .ownerReferences)
+    // Shown only in the details; a `managedFields` of another shape must not fail the object.
+    managedFields = try? values.decodeIfPresent([JSONValue].self, forKey: .managedFields)
+  }
+
+  /// The entries of `managedFields` that name a manager and an operation (`isManagedFieldsEntry` of
+  /// `KubeObjectMeta`), in their order.
+  public var managedFieldsEntries: [KubeManagedFieldsEntry] {
+    (managedFields ?? []).compactMap(KubeManagedFieldsEntry.init)
+  }
+}
+
+/// An entry of `metadata.managedFields`: who changed which fields of the object, and how.
+public struct KubeManagedFieldsEntry: Sendable, Equatable {
+  public var manager: String
+  public var operation: String
+  public var apiVersion: String?
+  public var subresource: String?
+  public var time: String?
+  /// The fields, or `nil` when the entry has none.
+  public var fieldsV1: JSONValue?
+
+  /// The entry, or `nil` when `manager` or `operation` is not a non-empty string.
+  public init?(_ value: JSONValue) {
+    guard let manager = value["manager"]?.stringValue, !manager.isEmpty,
+      let operation = value["operation"]?.stringValue, !operation.isEmpty
+    else { return nil }
+    self.manager = manager
+    self.operation = operation
+    apiVersion = value["apiVersion"]?.stringValue
+    subresource = value["subresource"]?.stringValue
+    time = value["time"]?.stringValue
+    fieldsV1 = value["fieldsV1"]
   }
 }
 
