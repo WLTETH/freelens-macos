@@ -56,7 +56,8 @@ enum CronJobsResources {
         ResourceCells.text(WorkloadLogic.scheduleText(of: cronJob)).help(WorkloadLogic.scheduleDescription(of: cronJob))
       },
       ResourceColumn(
-        id: Column.timezone, title: "Timezone", minWidth: 60, idealWidth: 100
+        id: Column.timezone, title: "Timezone", minWidth: 60, idealWidth: 100,
+        sortKey: { .text($0.spec?.timeZone ?? "") }
       ) { ResourceCells.text($0.spec?.timeZone ?? "") },
       ResourceColumn(
         id: Column.resumed, title: "Resumed", minWidth: 60, idealWidth: 80,

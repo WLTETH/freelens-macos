@@ -191,9 +191,9 @@ import Testing
       ])
     #expect(columns(list).map(\.title)[6] == "Last schedule")
     let cron = F.cronJob()
-    // Schedule and timezone do not sort in the Electron list.
+    // The schedule does not sort in the Electron list; the timezone sorts by its text.
     #expect(key(list, "schedule", cron) == nil)
-    #expect(key(list, "timezone", cron) == nil)
+    #expect(key(list, "timezone", cron) == .text("UTC"))
     #expect(key(list, "resumed", cron) == .text("true"))
     #expect(key(list, "resumed", F.cronJob(suspend: true)) == .text("false"))
     #expect(key(list, "active", cron) == .number(0))
