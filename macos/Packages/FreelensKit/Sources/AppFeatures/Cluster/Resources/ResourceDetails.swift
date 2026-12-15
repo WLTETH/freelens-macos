@@ -4,6 +4,7 @@
  */
 
 import DesignSystem
+import AppKit
 import Foundation
 import KubeKit
 import Observation
@@ -123,11 +124,7 @@ public struct ResourceMetaSection<T: KubeModel>: View {
     DetailLabelsRow("Annotations", labels: object.annotationStrings(filter: true))
     if let applied = metadata.annotations?[Self.lastAppliedAnnotation] {
       DetailRow("Last Applied Configuration") {
-        DetailDisclosureRow(Self.lastAppliedAnnotation) {
-          Text(ResourceDates.prettyJSON(applied))
-            .font(.system(.callout, design: .monospaced))
-            .textSelection(.enabled)
-        }
+        ResourceYAMLToggle(label: Self.lastAppliedAnnotation, text: Self.lastAppliedYAML(applied))
       }
     }
     DetailLabelsRow("Finalizers", labels: object.finalizers)
@@ -147,6 +144,70 @@ public struct ResourceMetaSection<T: KubeModel>: View {
         }
       }
     }
+  }
+
+  /// `formatLastAppliedConfiguration`: `kubectl apply` stores the manifest as JSON, which shows as
+  /// YAML, like the rest of the resource. A value that is not JSON shows as it is.
+  static func lastAppliedYAML(_ value: String) -> String {
+    KubeYAML.dump(json: value) ?? value
+  }
+}
+
+/// A label with a "Show" / "Hide" toggle that opens a YAML text below it (`DrawerParamToggler`
+/// around a read-only `CopyableMonacoEditor` of height 200): monospaced, selectable, scrolling,
+/// with a button that copies it.
+struct ResourceYAMLToggle: View {
+  let label: String
+  var tooltip: String?
+  let text: String
+  @State private var isExpanded = false
+  @State private var didCopy = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        Text(label)
+          .foregroundStyle(.secondary)
+          .help(tooltip ?? "")
+        Button {
+          isExpanded.toggle()
+        } label: {
+          HStack(spacing: 2) {
+            Text(isExpanded ? "Hide" : "Show")
+            Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+              .imageScale(.small)
+          }
+        }
+        .buttonStyle(.link)
+        .accessibilityLabel(label)
+        .accessibilityValue(isExpanded ? "Shown" : "Hidden")
+      }
+      if isExpanded {
+        ZStack(alignment: .topTrailing) {
+          ScrollView([.vertical, .horizontal]) {
+            Text(text)
+              .font(.system(.callout, design: .monospaced))
+              .textSelection(.enabled)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(6)
+          }
+          .frame(height: 200)
+          .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 4))
+          Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            didCopy = true
+          } label: {
+            Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
+          }
+          .buttonStyle(.borderless)
+          .help("Copy")
+          .accessibilityLabel("Copy")
+          .padding(6)
+        }
+      }
+    }
+    .padding(.vertical, 8)
   }
 }
 
@@ -245,14 +306,5 @@ enum ResourceDates {
   static func unixSeconds(_ timestamp: String?) -> Int {
     guard let date = timestamp.flatMap(ResourceTime.parse) else { return 0 }
     return Int((date.timeIntervalSince1970).rounded(.down))
-  }
-
-  /// A JSON text indented for reading; any other text as it is.
-  static func prettyJSON(_ text: String) -> String {
-    guard let data = text.data(using: .utf8), let value = try? JSONSerialization.jsonObject(with: data),
-      let pretty = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]),
-      let result = String(data: pretty, encoding: .utf8)
-    else { return text }
-    return result
   }
 }
