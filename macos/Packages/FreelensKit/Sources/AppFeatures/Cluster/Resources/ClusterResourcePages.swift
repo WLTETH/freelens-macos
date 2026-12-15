@@ -11,6 +11,7 @@ enum ClusterResourcePages {
     [
       EventsResources.registrations,
       ConfigResources.registrations,
+      PodsResources.registrations,
     ]
   }
 }
