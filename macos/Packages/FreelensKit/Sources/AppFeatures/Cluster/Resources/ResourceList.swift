@@ -146,9 +146,11 @@ struct ResourceListPage<T: KubeModel>: View {
   private var info: AnyView? {
     let errors = model.loadErrors
     let extra = list.info?(context)
-    guard !errors.isEmpty || extra != nil else { return nil }
+    let unreachable = session.reachability.isClusterUnreachable
+    guard !errors.isEmpty || extra != nil || unreachable else { return nil }
     return AnyView(
       HStack(spacing: 8) {
+        extra
         if !errors.isEmpty {
           Label("Load errors", systemImage: "exclamationmark.triangle.fill")
             .labelStyle(.iconOnly)
@@ -157,8 +159,19 @@ struct ResourceListPage<T: KubeModel>: View {
             .accessibilityLabel("Load errors")
             .accessibilityValue(errors.joined(separator: ", "))
         }
-        extra
+        if unreachable {
+          Label(Self.unreachableText, systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+            .labelStyle(.iconOnly)
+            .foregroundStyle(StatusTone.warning.text)
+            .help(Self.unreachableText)
+            .accessibilityIdentifier("kube-object-list-layout-cluster-unreachable")
+        }
       })
+  }
+
+  /// The tooltip of the icon that `KubeObjectListLayout` shows while the cluster does not answer.
+  static var unreachableText: String {
+    "Freelens cannot reach the cluster. The list may be out of date until it reconnects."
   }
 
   // MARK: Bindings

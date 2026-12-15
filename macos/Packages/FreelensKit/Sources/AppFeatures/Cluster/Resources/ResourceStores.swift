@@ -34,6 +34,7 @@ public final class ResourceStoreRegistry {
 
   private let client: KubeClient
   private let selection: NamespaceSelection
+  private let reconnect: any WatchReconnect
   /// Runs before a namespaced store loads: the namespaces of the cluster have to be known to tell
   /// whether all of them are selected.
   var prepare: @MainActor () async -> Void
@@ -43,9 +44,13 @@ public final class ResourceStoreRegistry {
   private var resourceOfStore: [ObjectIdentifier: KubeResource] = [:]
   private var isStopped = false
 
-  init(client: KubeClient, selection: NamespaceSelection, prepare: @escaping @MainActor () async -> Void = {}) {
+  init(
+    client: KubeClient, selection: NamespaceSelection, reconnect: any WatchReconnect = BackoffWatchReconnect(),
+    prepare: @escaping @MainActor () async -> Void = {}
+  ) {
     self.client = client
     self.selection = selection
+    self.reconnect = reconnect
     self.prepare = prepare
   }
 
@@ -59,7 +64,7 @@ public final class ResourceStoreRegistry {
     if let store = stores[key] as? KubeObjectStore<T> { return store }
     let store = KubeObjectStore<T>(
       client: client, resource: resource, filter: resource.isNamespaced ? selection.filter : NamespaceFilter(),
-      options: options, order: order ?? { defaultKubeOrder($0, $1) })
+      options: options, reconnect: reconnect, order: order ?? { defaultKubeOrder($0, $1) })
     stores[key] = store
     resourceOfStore[ObjectIdentifier(store)] = resource
     if isStopped { Task { await store.stopWatching() } }

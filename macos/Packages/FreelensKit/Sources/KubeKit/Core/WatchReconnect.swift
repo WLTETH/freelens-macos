@@ -59,6 +59,7 @@ public actor SharedWatchReconnect: WatchReconnect {
   private let probe: Probe
   private let sleep: @Sendable (Duration) async throws -> Void
   private let random: @Sendable () -> Double
+  private let onUnreachableChange: (@Sendable (Bool) -> Void)?
 
   private var waiting: [UUID: Waiting] = [:]
   private var inBackoff: [UUID: Waiting] = [:]
@@ -74,14 +75,18 @@ public actor SharedWatchReconnect: WatchReconnect {
   /// may be out of date.
   public private(set) var isClusterUnreachable = false
 
+  /// `onUnreachableChange` is called with every change of `isClusterUnreachable`, in order, on
+  /// the actor.
   public init(
     probe: @escaping Probe,
     sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-    random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) }
+    random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
+    onUnreachableChange: (@Sendable (Bool) -> Void)? = nil
   ) {
     self.probe = probe
     self.sleep = sleep
     self.random = random
+    self.onUnreachableChange = onUnreachableChange
   }
 
   /// Up to a quarter is taken off each wait, so that the watches of several clusters that
@@ -138,7 +143,11 @@ public actor SharedWatchReconnect: WatchReconnect {
     entry?.continuation = nil
   }
 
-  private func setUnreachable(_ value: Bool) { isClusterUnreachable = value }
+  private func setUnreachable(_ value: Bool) {
+    guard isClusterUnreachable != value else { return }
+    isClusterUnreachable = value
+    onUnreachableChange?(value)
+  }
 
   /// A watch connected: the cluster answers, so every waiting watch may start.
   public func connected() { release() }

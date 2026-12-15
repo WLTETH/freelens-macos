@@ -57,7 +57,8 @@ registered path that starts the path of the cluster page.
 
 - The table, search, sort and Columns menu of `ListLayout`, with the menu of
   each row in its context menu and in a last column.
-- Loading, failed and empty states, and the load errors as a warning icon.
+- Loading, failed and empty states, the load errors as a warning icon, and an
+  icon while the cluster does not answer the probe of its watches.
 - The namespace selector in the toolbar for a namespaced kind.
 - The sort is stored per cluster and table, as `table_settings` of the
   Electron frame storage. The hidden columns are stored in
