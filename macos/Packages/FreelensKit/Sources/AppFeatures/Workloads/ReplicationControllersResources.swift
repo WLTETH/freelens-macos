@@ -40,9 +40,11 @@ enum ReplicationControllersResources {
       searchFilters: [{ $0.searchFields }, { $0.selectorLabels }], isConfigurable: true, columns: columns)
   }
 
-  /// The Desired column of the Electron list shows the replicas of the status and its Current
-  /// column the replicas wanted, the other way round than their titles say; the columns keep that
-  /// as they are, the sort keys keep the order of their titles.
+  /// Desired shows the replicas wanted and Current the replicas of the status. The Electron list shows them
+  /// the other way round, which is a bug of its cells, so the intended values show here.
+  static func desiredText(_ controller: ReplicationController) -> String { String(controller.desiredReplicas) }
+  static func currentText(_ controller: ReplicationController) -> String { String(controller.replicas ?? 0) }
+
   static func columns(_ context: ResourceContext) -> [ResourceColumn<ReplicationController>] {
     [
       .text(id: Column.name, title: "Name", minWidth: 120, idealWidth: 240) { $0.name },
@@ -50,11 +52,11 @@ enum ReplicationControllersResources {
       ResourceColumn(
         id: Column.desired, title: "Desired", minWidth: 50, idealWidth: 70,
         sortKey: { .number(Double($0.desiredReplicas)) }
-      ) { Text(String($0.replicas ?? 0)) },
+      ) { Text(desiredText($0)) },
       ResourceColumn(
         id: Column.current, title: "Current", minWidth: 50, idealWidth: 70,
         sortKey: { $0.replicas.map { .number(Double($0)) } ?? .none }
-      ) { Text(String($0.desiredReplicas)) },
+      ) { Text(currentText($0)) },
       ResourceColumn(
         id: Column.ready, title: "Ready", minWidth: 50, idealWidth: 70,
         sortKey: { $0.status?.readyReplicas.map { .number(Double($0)) } ?? .none }

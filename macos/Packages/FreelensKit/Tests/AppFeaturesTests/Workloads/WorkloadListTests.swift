@@ -159,6 +159,10 @@ import Testing
     #expect(key(list, "ready", controller) == .number(1))
     #expect(key(list, "selector", controller) == .list([.text("app=web")]))
     #expect(list.searchFilters[1](controller) == ["app=web"])
+    // The cells show what their titles say: the replicas wanted, then the replicas of the status.
+    #expect(ReplicationControllersResources.desiredText(controller) == "3")
+    #expect(ReplicationControllersResources.currentText(controller) == "2")
+    #expect(ReplicationControllersResources.currentText(F.replicationController(current: nil)) == "0")
     let unready = F.replicationController(current: nil)
     #expect(key(list, "current", unready) == SortKey.none)
   }
