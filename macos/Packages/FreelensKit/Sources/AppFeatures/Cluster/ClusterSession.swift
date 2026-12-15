@@ -24,6 +24,11 @@ public final class ClusterSession {
   /// The events of the cluster, the most recent first, as the event store of the Electron app keeps
   /// them: at most 1000 per request, applied every five seconds.
   public let events: KubeObjectStore<KubeEvent>
+  /// The stores of every kind, these four included, and their watches.
+  public let stores: ResourceStoreRegistry
+  /// The self link of the object whose details are open, as the `kube-details` parameter of the
+  /// Electron app: the details panel of the cluster shows it over any page.
+  public var detailsLink: String?
 
   private static let logger = Logger(subsystem: "app.freelens", category: "ClusterSession")
 
@@ -46,6 +51,12 @@ public final class ClusterSession {
         let now = Date()
         return (left.creationDate ?? now) > (right.creationDate ?? now)
       })
+    stores = ResourceStoreRegistry(client: client, selection: selection)
+    stores.register(nodes)
+    stores.register(pods)
+    stores.register(namespaces)
+    stores.register(events)
+    stores.prepare = { [weak self] in await self?.loadNamespaces() }
   }
 
   /// Follows the selection of namespaces with the filters of the stores that depend on it.
@@ -56,8 +67,7 @@ public final class ClusterSession {
         guard let selection = self?.selection else { return }
         for await filter in Observations({ selection.filter }) {
           guard let self else { return }
-          await self.pods.setFilter(filter)
-          await self.events.setFilter(filter)
+          await self.stores.setFilter(filter)
         }
       })
   }
@@ -70,12 +80,7 @@ public final class ClusterSession {
     namespaceSubscription = nil
     namespacesLoading?.cancel()
     namespacesLoading = nil
-    Task { [nodes, pods, namespaces, events] in
-      await nodes.stopWatching()
-      await pods.stopWatching()
-      await namespaces.stopWatching()
-      await events.stopWatching()
-    }
+    stores.stop()
   }
 
   /// Loads the namespaces of the cluster once, and follows their changes. A cluster that the user
