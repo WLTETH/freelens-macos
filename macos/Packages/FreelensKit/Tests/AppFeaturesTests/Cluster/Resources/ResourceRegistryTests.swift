@@ -112,7 +112,7 @@ private struct FailingTransport: KubeTransport {
     let resources = ClusterResources(defaults: ResourceKitFixtures.defaults())
     #expect(resources.page(for: "/events")?.path == "/events")
     #expect(resources.kind(for: ResourceLink("/api/v1/namespaces/default/events/e1")!)?.resource == KubeEvent.resource)
-    #expect(resources.kind(for: ResourceLink("/api/v1/namespaces/default/pods/p1")!) == nil)
+    #expect(resources.kind(for: ResourceLink("/apis/example.com/v1/namespaces/default/widgets/w1")!) == nil)
   }
 
   @Test func findsTheKindOfALinkByVersionFirst() {
