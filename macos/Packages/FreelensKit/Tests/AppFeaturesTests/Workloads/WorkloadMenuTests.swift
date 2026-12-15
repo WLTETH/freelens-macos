@@ -45,6 +45,13 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
       if path.hasSuffix("/scale") {
         return (200, #"{"spec":{"replicas":\#(replicas)},"status":{"replicas":\#(replicas)}}"#)
       }
+      if path.contains("/cronjobs/") {
+        // A job template with fields the models of the app do not have.
+        return (
+          200,
+          #"{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"nightly","namespace":"default"},"spec":{"schedule":"* * * * *","jobTemplate":{"spec":{"completions":1,"template":{"spec":{"containers":[{"name":"c","image":"nginx","volumeDevices":[{"name":"raw","devicePath":"/dev/raw"}]}],"dnsConfig":{"nameservers":["1.1.1.1"]},"schedulingGates":[{"name":"gate"}],"hostUsers":false,"restartPolicy":"Never"}}}}}}"#
+        )
+      }
       return (200, #"{"metadata":{}}"#)
     }
   }
@@ -361,7 +368,14 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
     #expect(owner["blockOwnerDeletion"] as? Bool == true)
     let spec = try #require(body["spec"] as? [String: Any])
     #expect(spec["completions"] as? Int == 1)
-    #expect(spec["template"] != nil)
+    let template = try #require(spec["template"] as? [String: Any])
+    let podSpec = try #require(template["spec"] as? [String: Any])
+    // Fields without a model in the app stay in the job.
+    #expect((podSpec["dnsConfig"] as? [String: Any])?["nameservers"] as? [String] == ["1.1.1.1"])
+    #expect((podSpec["schedulingGates"] as? [[String: String]]) == [["name": "gate"]])
+    #expect(podSpec["hostUsers"] as? Bool == false)
+    let container = try #require((podSpec["containers"] as? [[String: Any]])?.first)
+    #expect(container["volumeDevices"] != nil)
   }
 
   @Test func refusesACronJobWithoutATemplate() async throws {

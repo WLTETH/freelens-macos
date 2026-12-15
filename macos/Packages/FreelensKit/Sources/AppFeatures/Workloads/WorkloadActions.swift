@@ -6,6 +6,7 @@
 import DesignSystem
 import Foundation
 import KubeKit
+import SidecarClient
 
 /// What the menus of the workloads send to the cluster: restart, suspend and resume, scale and the
 /// manual run of a cron job (`restart`, `suspend`, `resume`, `scale` and `create` of the workload
@@ -35,11 +36,16 @@ enum WorkloadActions {
       T.self, resource: T.resource, name: object.name, namespace: object.namespace, replicas: replicas)
   }
 
-  /// Runs a cron job once: creates a job from its job template, owned by the cron job.
+  /// Runs a cron job once: creates a job from its job template, owned by the cron job. The spec of the
+  /// job is the `jobTemplate.spec` of the cron job as the cluster sends it, so fields the app has no
+  /// model for (`dnsConfig`, `schedulingGates`, `hostUsers`, …) reach the job, as in Electron.
   static func trigger(_ cronJob: CronJob, jobName: String, client: KubeClient) async throws {
-    guard let template = cronJob.spec?.jobTemplate else { throw WorkloadError.noJobTemplate(cronJob.name) }
+    guard cronJob.spec?.jobTemplate != nil else { throw WorkloadError.noJobTemplate(cronJob.name) }
+    let raw = try await client.get(
+      RawCronJobTemplate.self, resource: CronJob.resource, name: cronJob.name, namespace: cronJob.namespace)
+    guard let spec = raw.spec?.jobTemplate?.spec else { throw WorkloadError.noJobTemplate(cronJob.name) }
     let body = TriggeredJob(
-      spec: template.spec,
+      spec: spec,
       metadata: .init(
         annotations: ["cronjob.kubernetes.io/instantiate": "manual"],
         ownerReferences: [
@@ -50,6 +56,23 @@ enum WorkloadActions {
     _ = try await client.create(
       Job.self, resource: Job.resource, name: jobName, namespace: cronJob.namespace,
       body: try JSONEncoder().encode(body))
+  }
+
+  /// A cron job with its `jobTemplate.spec` kept as JSON, whatever it holds.
+  struct RawCronJobTemplate: KubeObject {
+    struct Spec: Codable, Sendable {
+      struct Template: Codable, Sendable { var spec: JSONValue? }
+      var jobTemplate: Template?
+    }
+
+    static let versionOptions = CronJob.versionOptions
+    var metadata: KubeMetadata
+    var spec: Spec?
+
+    var uid: String? { metadata.uid }
+    var name: String { metadata.name }
+    var namespace: String? { metadata.namespace }
+    var resourceVersion: String? { metadata.resourceVersion }
   }
 
   /// The body of the job a trigger creates.
@@ -68,7 +91,7 @@ enum WorkloadActions {
       var uid: String?
     }
 
-    var spec: JobSpec?
+    var spec: JSONValue
     var metadata: Metadata
   }
 }
