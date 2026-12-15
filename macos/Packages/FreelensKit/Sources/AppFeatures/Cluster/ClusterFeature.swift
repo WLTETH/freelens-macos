@@ -76,15 +76,24 @@ struct ClusterPageProvider: ShellPageProvider {
       }
     }
     if page == ClusterSidebarMenu.overviewPath {
-      let overview = AnyView(ClusterOverviewView(frame: frame, clusterId: clusterId))
-      // The warnings open the details of their objects over the overview.
+      let overview = ClusterOverviewView(frame: frame, clusterId: clusterId)
       guard let context else { return AnyView(overview.id(clusterId)) }
-      return AnyView(ResourcePageHost(context: context, content: overview).id(clusterId))
+      // The warnings open the details of their objects over the overview.
+      return host(AnyView(overview.id(page)), context: context)
     }
     // A page of an extension is the extension's own, even at a path a feature also has.
     if case .extensionPage = route { return nil }
     guard let context, let resourcePage = resources.page(for: page) else { return nil }
-    return AnyView(ResourcePageHost(context: context, content: resourcePage.content(context)).id(clusterId))
+    return host(AnyView(resourcePage.content(context).id(resourcePage.path)), context: context)
+  }
+
+  /// The page in the frame that shows the details panel. The frame stays while the user moves
+  /// between the pages of the cluster, so that it closes the details on the way; a new session, after
+  /// the sidecar connects again, starts it again with its stores.
+  private func host(_ content: AnyView, context: ResourceContext) -> AnyView {
+    AnyView(
+      ResourcePageHost(context: context, content: content)
+        .id(ResourcePageID(clusterId: context.clusterId, session: ObjectIdentifier(context.session))))
   }
 
   func sidebar(for route: ShellRoute, model: ShellModel) -> AnyView? {
@@ -106,6 +115,12 @@ struct ClusterPageProvider: ShellPageProvider {
       savedOrder: frame.savedMenuOrder
     ) { path in model.navigator.navigate(toClusterPage: path, in: clusterId) }
   }
+}
+
+/// The identity of a page of resources: its cluster and the session that it watches the stores of.
+struct ResourcePageID: Hashable {
+  let clusterId: String
+  let session: ObjectIdentifier
 }
 
 extension ClusterFrameModel {
