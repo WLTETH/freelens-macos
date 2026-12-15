@@ -67,6 +67,11 @@ enum WorkloadFixtures {
     )
   }
 
+  /// A deployment as the item of a list.
+  static func deploymentJSON(_ name: String) -> String {
+    #"{"metadata":\#(metadata(name)),"spec":{"replicas":1,"template":\#(template)}}"#
+  }
+
   static func daemonSet(_ name: String = "agent", uid: String? = nil, status: String = #"{"desiredNumberScheduled":3,"currentNumberScheduled":3,"numberReady":2,"updatedNumberScheduled":3,"numberAvailable":2}"#) -> DaemonSet {
     decode(
       DaemonSet.self,
