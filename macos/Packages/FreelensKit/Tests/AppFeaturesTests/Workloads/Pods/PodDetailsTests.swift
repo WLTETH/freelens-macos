@@ -143,13 +143,104 @@ import Testing
     #expect(rows.contains(.value(name: "Audience", text: "api")))
   }
 
-  @Test func showsTheFieldsOfAKindWithoutRowsOfItsOwn() {
-    let rows = rows(["name": "n", "nfs": ["server": "10.0.0.9", "path": "/export", "readOnly": true]])
+  @Test func hasNoRowsForAKindTheElectronAppDoesNotKnow() {
+    #expect(rows(["name": "n", "unheardOf": ["a": 1]]).isEmpty)
+  }
+
+  @Test func showsNfsAndTheDefaultsOfTheSimpleKinds() {
+    #expect(
+      rows(["name": "n", "nfs": ["server": "10.0.0.9", "path": "/export"]]).dropFirst()
+        == [
+          .value(name: "Server", text: "10.0.0.9"), .value(name: "Path", text: "/export"),
+          .value(name: "Readonly", text: "false"),
+        ])
+    #expect(
+      rows(["name": "v", "awsElasticBlockStore": ["volumeID": "vol-1"]]).dropFirst()
+        == [.value(name: "Volume ID", text: "vol-1"), .value(name: "Filesystem Type", text: "ext4")])
+    #expect(
+      rows(["name": "v", "gitRepo": ["repository": "r", "revision": "abc"]]).dropFirst()
+        == [.value(name: "Repository URL", text: "r"), .value(name: "Commit Hash", text: "abc")])
+  }
+
+  @Test func namesTheDiskFieldsOfAzureByItsKind() {
+    let shared = rows(["name": "a", "azureDisk": ["diskName": "d", "diskURI": "u"]])
+    #expect(shared.contains(.value(name: "VHD blob Name", text: "d")))
+    #expect(shared.contains(.value(name: "Disk URI", text: "u")))
+    #expect(shared.contains(.value(name: "Caching Mode", text: "None")))
+    let managed = rows(["name": "a", "azureDisk": ["diskName": "d", "diskURI": "u", "kind": "Managed", "readonly": true]])
+    #expect(managed.contains(.value(name: "Disk Name", text: "d")))
+    #expect(managed.contains(.value(name: "Resource ID", text: "u")))
+    #expect(managed.contains(.value(name: "Readonly", text: "true")))
+  }
+
+  @Test func linksTheSecretsOfCsiAndListsItsAttributes() {
+    let rows = rows([
+      "name": "c",
+      "csi": [
+        "driver": "d.example", "nodePublishSecretRef": ["name": "np", "namespace": "other"],
+        "controllerPublishSecretRef": ["name": "cp"], "volumeAttributes": ["b": "2", "a": "1"],
+      ],
+    ])
     #expect(
       rows == [
-        .value(name: "Kind", text: "nfs"), .value(name: "Path", text: "/export"),
-        .value(name: "Read Only", text: "true"), .value(name: "Server", text: "10.0.0.9"),
+        .value(name: "Kind", text: "csi"), .value(name: "Driver", text: "d.example"),
+        .value(name: "ReadOnly", text: "false"), .value(name: "Filesystem Type", text: "ext4"),
+        .link(name: "Controller Publish Secret", kind: "Secret", apiVersion: "v1", target: "cp"),
+        .link(name: "Node Publish Secret", kind: "Secret", apiVersion: "v1", target: "np", namespace: "other"),
+        .value(name: "a", text: "1"), .value(name: "b", text: "2"),
       ])
+  }
+
+  @Test func choosesBetweenASecretAndAKeyringPath() {
+    let withSecret = rows(["name": "r", "rbd": ["monitors": ["m1"], "image": "i", "secretRef": ["name": "s"]]])
+    #expect(withSecret.contains(.link(name: "Authentication Secret", kind: "Secret", apiVersion: "v1", target: "s")))
+    let without = rows(["name": "r", "rbd": ["monitors": ["m1", "m2"], "image": "i"]])
+    #expect(without.contains(.value(name: "Keyright Path", text: "/etc/ceph/keyright")))
+    #expect(without.contains(.list(name: "Ceph Monitors", items: ["m1", "m2"])))
+    let cephfs = rows(["name": "f", "cephfs": ["monitors": ["m"]]])
+    #expect(cephfs.contains(.value(name: "Secret Filepath", text: "/etc/ceph/user.secret")))
+    #expect(cephfs.contains(.value(name: "Username", text: "admin")))
+  }
+
+  @Test func showsTheOptionsOfAFlexVolumeAndTheDefaultFilesystem() {
+    let rows = rows(["name": "f", "flexVolume": ["driver": "d", "options": ["x": "1"]]])
+    #expect(rows.contains(.value(name: "Filesystem Type", text: "-- system default --")))
+    #expect(rows.contains(.value(name: "Option: x", text: "1")))
+  }
+
+  @Test func hidesTheOptionalFieldsOfQuobyteScaleIOAndVsphere() {
+    let quobyte = rows(["name": "q", "quobyte": ["registry": "r", "volume": "v"]])
+    #expect(quobyte.contains(.value(name: "Group", text: "-- no group --")))
+    #expect(quobyte.contains(.value(name: "User", text: "serviceaccount")))
+    #expect(!quobyte.contains { if case .value(let name, _) = $0 { name == "Tenant" } else { false } })
+    let scale = rows(["name": "s", "scaleIO": ["gateway": "g", "system": "sys", "volumeName": "v"]])
+    #expect(scale.contains(.value(name: "Storage Mode", text: "ThinProvisioned")))
+    #expect(scale.contains(.value(name: "Filesystem Type", text: "xfs")))
+    let vsphere = rows(["name": "v", "vsphereVolume": ["volumePath": "[ds] p", "storagePolicyName": "gold"]])
+    #expect(vsphere.contains(.value(name: "Storage Policy Based Management Profile Name", text: "gold")))
+    #expect(!vsphere.contains(.value(name: "Storage Policy Based Management Profile ID", text: "")))
+  }
+
+  @Test func showsTheVolumeNamespaceOfStorageOSAsElectronDoes() {
+    let pod = PodFixtures.pod("web")
+    #expect(
+      rows(["name": "s", "storageos": ["volumeName": "v", "volumeNamespace": "default"]], pod: pod)
+        .contains { if case .value(let name, _) = $0 { name == "Volume Namespace" } else { false } } == false)
+    #expect(
+      rows(["name": "s", "storageos": ["volumeName": "v"]], pod: pod).contains(
+        .value(name: "Volume Namespace", text: "default")))
+    #expect(
+      rows(["name": "s", "storageos": ["volumeName": "v", "volumeNamespace": "v"]], pod: pod).contains(
+        .value(name: "Volume Namespace", text: "- no default behaviour -")))
+  }
+
+  @Test func showsTheCHAPFieldsOfIscsiOnlyWhenSet() {
+    let rows = rows(
+      ["name": "i", "iscsi": ["targetPortal": "t", "iqn": "q", "lun": 2, "chapAuthSession": true, "secretRef": ["name": "chap"]]])
+    #expect(rows.contains(.value(name: "Logical Unit Number", text: "2")))
+    #expect(rows.contains(.value(name: "CHAP Session Authentication", text: "true")))
+    #expect(!rows.contains(.value(name: "CHAP Discovery Authentication", text: "true")))
+    #expect(rows.contains(.value(name: "CHAP Secret", text: "chap")))
   }
 
   @Test func marksADeprecatedKind() {
@@ -163,13 +254,6 @@ import Testing
     )
     #expect(rows.contains(.value(name: "PVC Template Name", text: "web-scratch")))
     #expect(rows.contains(.labels(name: "Template Labels", labels: ["a=b"])))
-  }
-
-  @Test func turnsAKeyIntoWords() {
-    #expect(PodVolumes.startCase("volumeID") == "Volume ID")
-    #expect(PodVolumes.startCase("readOnly") == "Read Only")
-    #expect(PodVolumes.startCase("fsType") == "Fs Type")
-    #expect(PodVolumes.startCase("path") == "Path")
   }
 }
 
