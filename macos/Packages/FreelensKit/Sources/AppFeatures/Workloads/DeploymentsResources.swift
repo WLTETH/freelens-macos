@@ -91,7 +91,7 @@ struct DeploymentDetailsSection: View {
     WorkloadTolerationsRow(tolerations: deployment.tolerations)
     WorkloadAffinitiesRow(template: deployment.spec?.template)
     DeploymentReplicaSets(deployment: deployment, context: context)
-    ChildPods(context: context, id: deployment.id, select: { WorkloadLogic.pods(of: deployment, in: $0) }) {
+    WorkloadChildPods(context: context, id: deployment.id, select: { WorkloadLogic.pods(of: deployment, in: $0) }) {
       pods, isLoaded in
       WorkloadPodsSection(pods: pods, isLoaded: isLoaded, context: context, ownerKind: "Deployment")
     }
@@ -102,8 +102,8 @@ struct DeploymentDetailsSection: View {
 struct DeploymentReplicaSets: View {
   let deployment: Deployment
   let context: ResourceContext
-  @State private var replicaSets = WatchedObjects<ReplicaSet>()
-  @State private var pods = WatchedObjects<Pod>()
+  @State private var replicaSets = WorkloadWatchedObjects<ReplicaSet>()
+  @State private var pods = WorkloadWatchedObjects<Pod>()
   @State private var sort: Column = .pods
 
   enum Column: CaseIterable {

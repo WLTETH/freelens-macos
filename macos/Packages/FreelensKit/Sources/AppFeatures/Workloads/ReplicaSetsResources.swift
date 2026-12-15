@@ -73,7 +73,7 @@ struct ReplicaSetDetailsSection: View {
     DetailRow("Replicas", value: Self.replicasText(replicaSet))
     WorkloadTolerationsRow(tolerations: replicaSet.tolerations)
     WorkloadAffinitiesRow(template: replicaSet.spec?.template)
-    ChildPods(context: context, id: replicaSet.id, select: { WorkloadLogic.pods(ownedBy: replicaSet.id, in: $0) }) {
+    WorkloadChildPods(context: context, id: replicaSet.id, select: { WorkloadLogic.pods(ownedBy: replicaSet.id, in: $0) }) {
       pods, isLoaded in
       WorkloadPodStatusRow(pods: pods)
       WorkloadPodsSection(pods: pods, isLoaded: isLoaded, context: context, ownerKind: "ReplicaSet")

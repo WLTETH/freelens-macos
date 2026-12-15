@@ -201,26 +201,26 @@ import Testing
       [Toleration].self,
       #"[{"key":"b","operator":"Equal","effect":"NoExecute","value":"1","tolerationSeconds":30},{"key":"a","operator":"Exists","effect":"NoSchedule"}]"#
     )
-    #expect(TolerationColumn.sorted(tolerations, by: nil).map(\.key) == ["b", "a"])
-    #expect(TolerationColumn.sorted(tolerations, by: .key).map(\.key) == ["a", "b"])
-    #expect(TolerationColumn.sorted(tolerations, by: .operator).map(\.key) == ["b", "a"])
-    #expect(TolerationColumn.sorted(tolerations, by: .effect).map(\.key) == ["b", "a"])
-    #expect(TolerationColumn.sorted(tolerations, by: .seconds).map(\.key) == ["a", "b"])
-    #expect(TolerationColumn.sorted(tolerations, by: .value).map(\.key) == ["b", "a"])
+    #expect(WorkloadTolerationColumn.sorted(tolerations, by: nil).map(\.key) == ["b", "a"])
+    #expect(WorkloadTolerationColumn.sorted(tolerations, by: .key).map(\.key) == ["a", "b"])
+    #expect(WorkloadTolerationColumn.sorted(tolerations, by: .operator).map(\.key) == ["b", "a"])
+    #expect(WorkloadTolerationColumn.sorted(tolerations, by: .effect).map(\.key) == ["b", "a"])
+    #expect(WorkloadTolerationColumn.sorted(tolerations, by: .seconds).map(\.key) == ["a", "b"])
+    #expect(WorkloadTolerationColumn.sorted(tolerations, by: .value).map(\.key) == ["b", "a"])
   }
 
   @Test func writesThePortsOfAPod() {
-    let ports = PodColumn.ports(of: F.pod("a"))
+    let ports = WorkloadPodColumn.ports(of: F.pod("a"))
     #expect(ports.label == "80")
     #expect(ports.tooltip == "http:80/TCP")
-    #expect(PodColumn.ports(of: F.decode(Pod.self, #"{"metadata":{"name":"x"},"spec":{"containers":[]}}"#)).label == "-")
+    #expect(WorkloadPodColumn.ports(of: F.decode(Pod.self, #"{"metadata":{"name":"x"},"spec":{"containers":[]}}"#)).label == "-")
   }
 
   @Test func sortsThePodsOfAWorkload() {
     let pods = [F.pod("b"), F.pod("a")]
-    #expect(PodColumn.sorted(pods, by: .name).map(\.name) == ["a", "b"])
-    #expect(PodColumn.sorted(pods, by: .status).map(\.name) == ["b", "a"])
-    #expect(PodColumn.allCases.filter(\.isSortable) == [.name, .node, .namespace])
+    #expect(WorkloadPodColumn.sorted(pods, by: .name).map(\.name) == ["a", "b"])
+    #expect(WorkloadPodColumn.sorted(pods, by: .status).map(\.name) == ["b", "a"])
+    #expect(WorkloadPodColumn.allCases.filter(\.isSortable) == [.name, .node, .namespace])
   }
 
   @Test func findsTheReplicaSetsOfADeploymentByUid() {

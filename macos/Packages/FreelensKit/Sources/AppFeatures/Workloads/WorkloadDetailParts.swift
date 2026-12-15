@@ -13,7 +13,7 @@ import SwiftUI
 /// The objects of a store, kept current while a view that needs them shows.
 @MainActor
 @Observable
-final class WatchedObjects<T: KubeModel> {
+final class WorkloadWatchedObjects<T: KubeModel> {
   private(set) var items: [T] = []
   private(set) var isLoaded = false
   private(set) var watch: ResourceWatch?
@@ -37,12 +37,12 @@ final class WatchedObjects<T: KubeModel> {
 }
 
 /// Gives a view the pods of a workload, from the store of the pods, which it keeps current.
-struct ChildPods<Content: View>: View {
+struct WorkloadChildPods<Content: View>: View {
   let context: ResourceContext
   let id: String
   let select: ([Pod]) -> [Pod]
   @ViewBuilder let content: (_ pods: [Pod], _ isLoaded: Bool) -> Content
-  @State private var watched = WatchedObjects<Pod>()
+  @State private var watched = WorkloadWatchedObjects<Pod>()
 
   var body: some View {
     content(select(watched.items), watched.isLoaded)
@@ -101,14 +101,14 @@ struct WorkloadToggleRow<Content: View>: View {
 /// The tolerations of a workload, as a count that opens a table (`PodDetailsTolerations`).
 struct WorkloadTolerationsRow: View {
   let tolerations: [Toleration]
-  @State private var sortBy: TolerationColumn?
+  @State private var sortBy: WorkloadTolerationColumn?
 
   var body: some View {
     if !tolerations.isEmpty {
       WorkloadToggleRow(name: "Tolerations", label: String(tolerations.count)) {
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
           GridRow {
-            ForEach(TolerationColumn.allCases, id: \.self) { column in
+            ForEach(WorkloadTolerationColumn.allCases, id: \.self) { column in
               Button(column.title) { sortBy = sortBy == column ? nil : column }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -116,7 +116,7 @@ struct WorkloadTolerationsRow: View {
             }
           }
           Divider()
-          ForEach(Array(TolerationColumn.sorted(tolerations, by: sortBy).enumerated()), id: \.offset) { _, item in
+          ForEach(Array(WorkloadTolerationColumn.sorted(tolerations, by: sortBy).enumerated()), id: \.offset) { _, item in
             GridRow {
               Text(item.key ?? "")
               Text(item.operator ?? "")
@@ -134,7 +134,7 @@ struct WorkloadTolerationsRow: View {
 }
 
 /// The columns of the tolerations table, and which of them sort (`PodTolerations`).
-enum TolerationColumn: CaseIterable {
+enum WorkloadTolerationColumn: CaseIterable {
   case key, `operator`, value, effect, seconds
 
   var title: String {
@@ -148,7 +148,7 @@ enum TolerationColumn: CaseIterable {
   }
 
   /// The tolerations ordered by a column; `nil` and `value`, which Electron does not sort by, keep their order.
-  static func sorted(_ tolerations: [Toleration], by column: TolerationColumn?) -> [Toleration] {
+  static func sorted(_ tolerations: [Toleration], by column: WorkloadTolerationColumn?) -> [Toleration] {
     let key: (Toleration) -> SortKey
     switch column {
     case .key: key = { .optional($0.key) }
@@ -267,7 +267,7 @@ struct WorkloadPodsSection: View {
   let context: ResourceContext
   /// The kind of the object the pods belong to; a node's own list leaves out the node column.
   var ownerKind: String = ""
-  @State private var sort: PodColumn = .name
+  @State private var sort: WorkloadPodColumn = .name
 
   var body: some View {
     if !isLoaded {
@@ -285,7 +285,7 @@ struct WorkloadPodsSection: View {
           }
         }
         Divider()
-        ForEach(PodColumn.sorted(pods, by: sort), id: \.id) { pod in
+        ForEach(WorkloadPodColumn.sorted(pods, by: sort), id: \.id) { pod in
           GridRow {
             ResourceCells.link(pod.name, to: context.link(kind: "Pod", apiVersion: "v1", name: pod.name, namespace: pod.namespace), context: context)
             if ownerKind != "Node" {
@@ -295,8 +295,8 @@ struct WorkloadPodsSection: View {
             ResourceCells.link(
               pod.namespace ?? "", to: context.link(kind: "Namespace", apiVersion: "v1", name: pod.namespace), context: context)
             Text("\(pod.runningContainers.count) / \(pod.containers.count)")
-            ResourceCells.text(PodColumn.ports(of: pod).label)
-              .help(PodColumn.ports(of: pod).tooltip)
+            ResourceCells.text(WorkloadPodColumn.ports(of: pod).label)
+              .help(WorkloadPodColumn.ports(of: pod).tooltip)
             ResourceCells.status(
               pod.statusMessage, tone: WorkloadTone.tone(ofStatus: pod.statusMessage))
           }
@@ -306,14 +306,14 @@ struct WorkloadPodsSection: View {
     }
   }
 
-  private var columns: [PodColumn] {
-    PodColumn.allCases.filter { ownerKind != "Node" || $0 != .node }
+  private var columns: [WorkloadPodColumn] {
+    WorkloadPodColumn.allCases.filter { ownerKind != "Node" || $0 != .node }
   }
 }
 
 /// The columns of the table of pods and their order. Electron also sorts by CPU and memory, which
 /// the app does not read from the metrics API yet.
-enum PodColumn: CaseIterable {
+enum WorkloadPodColumn: CaseIterable {
   case name, node, namespace, ready, ports, status
 
   var title: String {
@@ -329,7 +329,7 @@ enum PodColumn: CaseIterable {
 
   var isSortable: Bool { self == .name || self == .node || self == .namespace }
 
-  static func sorted(_ pods: [Pod], by column: PodColumn) -> [Pod] {
+  static func sorted(_ pods: [Pod], by column: WorkloadPodColumn) -> [Pod] {
     let key: (Pod) -> SortKey
     switch column {
     case .name: key = { .text($0.name) }

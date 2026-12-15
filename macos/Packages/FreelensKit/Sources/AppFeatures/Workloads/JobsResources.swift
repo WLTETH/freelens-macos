@@ -127,7 +127,7 @@ struct JobDetailsSection: View {
     }
     WorkloadTolerationsRow(tolerations: job.tolerations)
     WorkloadAffinitiesRow(template: spec?.template)
-    ChildPods(context: context, id: job.id, select: { WorkloadLogic.pods(ownedBy: job.id, in: $0) }) { pods, isLoaded in
+    WorkloadChildPods(context: context, id: job.id, select: { WorkloadLogic.pods(ownedBy: job.id, in: $0) }) { pods, isLoaded in
       WorkloadPodStatusRow(pods: pods)
       WorkloadConditionsRow(conditions: job.conditions)
       WorkloadPodsSection(pods: pods, isLoaded: isLoaded, context: context, ownerKind: "Job")

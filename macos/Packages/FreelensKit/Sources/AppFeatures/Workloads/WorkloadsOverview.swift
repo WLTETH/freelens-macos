@@ -197,14 +197,14 @@ struct WorkloadsOverviewPage: View {
 @MainActor
 @Observable
 final class WorkloadsOverviewModel {
-  let pods = WatchedObjects<Pod>()
-  let deployments = WatchedObjects<Deployment>()
-  let daemonSets = WatchedObjects<DaemonSet>()
-  let statefulSets = WatchedObjects<StatefulSet>()
-  let replicaSets = WatchedObjects<ReplicaSet>()
-  let jobs = WatchedObjects<Job>()
-  let cronJobs = WatchedObjects<CronJob>()
-  let eventObjects = WatchedObjects<KubeEvent>()
+  let pods = WorkloadWatchedObjects<Pod>()
+  let deployments = WorkloadWatchedObjects<Deployment>()
+  let daemonSets = WorkloadWatchedObjects<DaemonSet>()
+  let statefulSets = WorkloadWatchedObjects<StatefulSet>()
+  let replicaSets = WorkloadWatchedObjects<ReplicaSet>()
+  let jobs = WorkloadWatchedObjects<Job>()
+  let cronJobs = WorkloadWatchedObjects<CronJob>()
+  let eventObjects = WorkloadWatchedObjects<KubeEvent>()
 
   var loadErrors: [String] {
     pods.loadErrors + deployments.loadErrors + daemonSets.loadErrors + statefulSets.loadErrors

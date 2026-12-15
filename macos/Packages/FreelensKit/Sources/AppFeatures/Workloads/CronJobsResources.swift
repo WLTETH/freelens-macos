@@ -44,7 +44,7 @@ enum CronJobsResources {
     ResourceList(
       kind: kind, title: "Cron Jobs", tableId: "workload_cronjobs",
       searchFilters: [{ $0.searchFields }, { [$0.schedule] }], isConfigurable: true,
-      info: { context in AnyView(JobsWatcher(context: context)) }, columns: columns)
+      info: { context in AnyView(WorkloadJobsWatcher(context: context)) }, columns: columns)
   }
 
   static func columns(_ context: ResourceContext) -> [ResourceColumn<CronJob>] {
@@ -82,7 +82,7 @@ enum CronJobsResources {
 struct CronJobDetailsSection: View {
   let cronJob: CronJob
   let context: ResourceContext
-  @State private var jobs = WatchedObjects<Job>()
+  @State private var jobs = WorkloadWatchedObjects<Job>()
 
   var body: some View {
     let spec = cronJob.spec
@@ -164,18 +164,18 @@ private struct CronJobChildJob: View {
 @MainActor
 final class WorkloadJobsCache {
   static let shared = WorkloadJobsCache()
-  private var caches: [ObjectIdentifier: WatchedObjects<Job>] = [:]
+  private var caches: [ObjectIdentifier: WorkloadWatchedObjects<Job>] = [:]
 
-  func objects(for session: ClusterSession) -> WatchedObjects<Job> {
+  func objects(for session: ClusterSession) -> WorkloadWatchedObjects<Job> {
     if let cache = caches[ObjectIdentifier(session)] { return cache }
-    let cache = WatchedObjects<Job>()
+    let cache = WorkloadWatchedObjects<Job>()
     caches[ObjectIdentifier(session)] = cache
     return cache
   }
 }
 
 /// Keeps the job store of the session loaded while the cron jobs list shows. It has no content.
-struct JobsWatcher: View {
+struct WorkloadJobsWatcher: View {
   let context: ResourceContext
 
   var body: some View {
