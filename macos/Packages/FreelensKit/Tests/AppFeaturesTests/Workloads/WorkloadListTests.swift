@@ -232,7 +232,27 @@ import Testing
     let pods = [F.pod("b"), F.pod("a")]
     #expect(WorkloadPodColumn.sorted(pods, by: .name).map(\.name) == ["a", "b"])
     #expect(WorkloadPodColumn.sorted(pods, by: .status).map(\.name) == ["b", "a"])
-    #expect(WorkloadPodColumn.allCases.filter(\.isSortable) == [.name, .node, .namespace])
+    #expect(WorkloadPodColumn.allCases.filter(\.isSortable) == [.name, .node, .namespace, .cpu, .memory])
+  }
+
+  @Test func sortsThePodsOfAWorkloadByTheUsageFromTheMetricsIndex() {
+    let pods = [F.pod("a"), F.pod("b"), F.pod("c")]
+    let index = PodMetricsIndex()
+    index.replace([
+      F.decode(
+        PodMetrics.self,
+        #"{"metadata":{"name":"a","namespace":"default"},"containers":[{"name":"c","usage":{"cpu":"100m","memory":"64Mi"}}]}"#
+      ),
+      F.decode(
+        PodMetrics.self,
+        #"{"metadata":{"name":"b","namespace":"default"},"containers":[{"name":"c","usage":{"cpu":"500m","memory":"8Mi"}}]}"#
+      ),
+    ])
+    // The pod without metrics counts as 0, as in Electron.
+    #expect(WorkloadPodColumn.sorted(pods, by: .cpu, direction: .desc, index: index).map(\.name) == ["b", "a", "c"])
+    #expect(WorkloadPodColumn.sorted(pods, by: .memory, direction: .desc, index: index).map(\.name) == ["a", "b", "c"])
+    #expect(WorkloadPodColumn.sorted(pods, by: .cpu, direction: .asc, index: index).map(\.name) == ["c", "a", "b"])
+    #expect(WorkloadPodColumn.cpu.isUsage && WorkloadPodColumn.memory.isUsage && !WorkloadPodColumn.name.isUsage)
   }
 
   @Test func findsTheReplicaSetsOfADeploymentByUid() {

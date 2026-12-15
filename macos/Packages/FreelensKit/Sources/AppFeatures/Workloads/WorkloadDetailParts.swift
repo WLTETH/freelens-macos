@@ -271,7 +271,10 @@ struct WorkloadPodsSection: View {
   let context: ResourceContext
   /// The kind of the object the pods belong to; a node's own list leaves out the node column.
   var ownerKind: String = ""
-  @State private var sort: WorkloadPodColumn = .name
+  /// The usage of the pods from the metrics API, loaded by the pod list model while the section shows.
+  @State private var model = PodsPageModel()
+  @State private var sort: WorkloadPodColumn = .cpu
+  @State private var direction: SortDirection = .desc
 
   var body: some View {
     if !isLoaded {
@@ -281,7 +284,7 @@ struct WorkloadPodsSection: View {
       Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
         GridRow {
           ForEach(columns, id: \.self) { column in
-            Button(column.title) { sort = column }
+            Button(column.title) { choose(column) }
               .buttonStyle(.plain)
               .foregroundStyle(.secondary)
               .disabled(!column.isSortable)
@@ -289,7 +292,9 @@ struct WorkloadPodsSection: View {
           }
         }
         Divider()
-        ForEach(WorkloadPodColumn.sorted(pods, by: sort), id: \.id) { pod in
+        ForEach(
+          WorkloadPodColumn.sorted(pods, by: sort, direction: direction, index: model.metricsIndex), id: \.id
+        ) { pod in
           GridRow {
             ResourceCells.link(
               pod.name, to: context.link(kind: "Pod", apiVersion: "v1", name: pod.name, namespace: pod.namespace),
@@ -305,12 +310,26 @@ struct WorkloadPodsSection: View {
             Text("\(pod.runningContainers.count) / \(pod.containers.count)")
             ResourceCells.text(WorkloadPodColumn.ports(of: pod).label)
               .help(WorkloadPodColumn.ports(of: pod).tooltip)
+            Text(PodDisplay.cpuText(model.usage(of: pod).cpu)).monospacedDigit()
+            Text(PodDisplay.memoryText(model.usage(of: pod).memory)).monospacedDigit()
             ResourceCells.status(
               pod.statusMessage, tone: WorkloadTone.tone(ofStatus: pod.statusMessage))
           }
         }
       }
       .padding(.vertical, 4)
+      .task(id: context.clusterId) { await model.runMetrics(session: context.session) }
+    }
+  }
+
+  /// A new column starts in its natural order, the usage columns with the largest first; the same
+  /// column again reverses it.
+  private func choose(_ column: WorkloadPodColumn) {
+    if column == sort {
+      direction = direction == .asc ? .desc : .asc
+    } else {
+      sort = column
+      direction = column.isUsage ? .desc : .asc
     }
   }
 
@@ -319,10 +338,10 @@ struct WorkloadPodsSection: View {
   }
 }
 
-/// The columns of the table of pods and their order. Electron also sorts by CPU and memory, which
-/// the app does not read from the metrics API yet.
+/// The columns of the table of pods and their order. The CPU and memory columns come from the
+/// metrics index of the pod list.
 enum WorkloadPodColumn: CaseIterable {
-  case name, node, namespace, ready, ports, status
+  case name, node, namespace, ready, ports, cpu, memory, status
 
   var title: String {
     switch self {
@@ -331,21 +350,31 @@ enum WorkloadPodColumn: CaseIterable {
     case .namespace: "Namespace"
     case .ready: "Ready"
     case .ports: "Ports"
+    case .cpu: "CPU"
+    case .memory: "Memory"
     case .status: "Status"
     }
   }
 
-  var isSortable: Bool { self == .name || self == .node || self == .namespace }
+  var isUsage: Bool { self == .cpu || self == .memory }
 
-  static func sorted(_ pods: [Pod], by column: WorkloadPodColumn) -> [Pod] {
+  var isSortable: Bool { self == .name || self == .node || self == .namespace || isUsage }
+
+  /// The pods in the order of a column. The usage of a pod without metrics sorts as 0, as in Electron.
+  static func sorted(
+    _ pods: [Pod], by column: WorkloadPodColumn, direction: SortDirection = .asc,
+    index: PodMetricsIndex = PodMetricsIndex()
+  ) -> [Pod] {
     let key: (Pod) -> SortKey
     switch column {
+    case .cpu: key = { .number(PodsPageModel.sortValue(index.usage(of: $0).cpu)) }
+    case .memory: key = { .number(PodsPageModel.sortValue(index.usage(of: $0).memory)) }
     case .name: key = { .text($0.name) }
     case .node: key = { .optional($0.nodeName) }
     case .namespace: key = { .text($0.namespace ?? "") }
     default: return pods
     }
-    return ListSorting.sorted(pods, by: key, direction: .asc)
+    return ListSorting.sorted(pods, by: key, direction: direction)
   }
 
   /// `PodPortsCell`: the numbers of the ports, and their names and protocols as the tooltip.
