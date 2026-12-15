@@ -14,7 +14,8 @@ import Testing
 @Suite struct WorkloadRegistrationTests {
   @Test func registersTheOverviewAndEveryWorkloadList() {
     let resources = ClusterResources(
-      registrations: ClusterResourcePages.all.flatMap { $0 }, notifications: nil, defaults: ResourceKitFixtures.defaults())
+      registrations: ClusterResourcePages.all.flatMap { $0 }, notifications: nil,
+      defaults: ResourceKitFixtures.defaults())
     for path in [
       "/workloads", "/deployments", "/daemonsets", "/statefulsets", "/replicasets", "/replication-controllers", "/jobs",
       "/cronjobs",
@@ -26,7 +27,8 @@ import Testing
 
   @Test func registersTheKindsForTheDetailsPanel() throws {
     let resources = ClusterResources(
-      registrations: ClusterResourcePages.all.flatMap { $0 }, notifications: nil, defaults: ResourceKitFixtures.defaults())
+      registrations: ClusterResourcePages.all.flatMap { $0 }, notifications: nil,
+      defaults: ResourceKitFixtures.defaults())
     let selfLinks = [
       "/apis/apps/v1/namespaces/default/deployments/web", "/apis/apps/v1/namespaces/default/daemonsets/a",
       "/apis/apps/v1/namespaces/default/statefulsets/a", "/apis/apps/v1/namespaces/default/replicasets/a",
@@ -74,7 +76,9 @@ import Testing
   @Test func listsTheColumnsOfDeployments() {
     let columns = columns(DeploymentsResources.list)
     #expect(
-      columns.map(\.id) == ["name", "namespace", "replicas", "ready", "desired", "updated", "available", "age", "condition"])
+      columns.map(\.id) == [
+        "name", "namespace", "replicas", "ready", "desired", "updated", "available", "age", "condition",
+      ])
     #expect(
       columns.map(\.title) == [
         "Name", "Namespace", "Replicas", "Ready", "Desired", "Updated", "Available", "Age", "Conditions",
@@ -178,7 +182,9 @@ import Testing
   @Test func listsTheColumnsOfCronJobs() {
     let list = CronJobsResources.list
     #expect(
-      columns(list).map(\.id) == ["name", "namespace", "schedule", "timezone", "resumed", "active", "last-schedule", "age"])
+      columns(list).map(\.id) == [
+        "name", "namespace", "schedule", "timezone", "resumed", "active", "last-schedule", "age",
+      ])
     #expect(columns(list).map(\.title)[6] == "Last schedule")
     let cron = F.cronJob()
     // Schedule and timezone do not sort in the Electron list.
@@ -213,7 +219,9 @@ import Testing
     let ports = WorkloadPodColumn.ports(of: F.pod("a"))
     #expect(ports.label == "80")
     #expect(ports.tooltip == "http:80/TCP")
-    #expect(WorkloadPodColumn.ports(of: F.decode(Pod.self, #"{"metadata":{"name":"x"},"spec":{"containers":[]}}"#)).label == "-")
+    #expect(
+      WorkloadPodColumn.ports(of: F.decode(Pod.self, #"{"metadata":{"name":"x"},"spec":{"containers":[]}}"#)).label
+        == "-")
   }
 
   @Test func sortsThePodsOfAWorkload() {

@@ -59,7 +59,9 @@ enum WorkloadFixtures {
     #"{"metadata":{"labels":{"app":"web"}},"spec":{"containers":[{"name":"c","image":"nginx"}],"nodeSelector":{"disk":"ssd"},"tolerations":[{"key":"k","operator":"Exists","effect":"NoSchedule"}],"affinity":{"nodeAffinity":{}}}}"#
 
   static func deployment(
-    _ name: String = "web", namespace: String = "default", uid: String? = nil, replicas: Int = 3, status: String = #"{"replicas":3,"readyReplicas":2,"updatedReplicas":3,"availableReplicas":2,"unavailableReplicas":1,"conditions":[{"type":"Available","status":"True","lastTransitionTime":"2026-01-01T10:00:00Z"},{"type":"Progressing","status":"False","lastTransitionTime":"2026-01-01T11:00:00Z"}]}"#
+    _ name: String = "web", namespace: String = "default", uid: String? = nil, replicas: Int = 3,
+    status: String =
+      #"{"replicas":3,"readyReplicas":2,"updatedReplicas":3,"availableReplicas":2,"unavailableReplicas":1,"conditions":[{"type":"Available","status":"True","lastTransitionTime":"2026-01-01T10:00:00Z"},{"type":"Progressing","status":"False","lastTransitionTime":"2026-01-01T11:00:00Z"}]}"#
   ) -> Deployment {
     decode(
       Deployment.self,
@@ -72,22 +74,31 @@ enum WorkloadFixtures {
     #"{"metadata":\#(metadata(name)),"spec":{"replicas":1,"template":\#(template)}}"#
   }
 
-  static func daemonSet(_ name: String = "agent", uid: String? = nil, status: String = #"{"desiredNumberScheduled":3,"currentNumberScheduled":3,"numberReady":2,"updatedNumberScheduled":3,"numberAvailable":2}"#) -> DaemonSet {
+  static func daemonSet(
+    _ name: String = "agent", uid: String? = nil,
+    status: String =
+      #"{"desiredNumberScheduled":3,"currentNumberScheduled":3,"numberReady":2,"updatedNumberScheduled":3,"numberAvailable":2}"#
+  ) -> DaemonSet {
     decode(
       DaemonSet.self,
       #"{"apiVersion":"apps/v1","kind":"DaemonSet","metadata":\#(metadata(name, uid: uid, extra: #","labels":{"tier":"infra"}"#)),"spec":{"selector":{"matchLabels":{"app":"web"}},"template":\#(template),"updateStrategy":{"type":"RollingUpdate"}},"status":\#(status)}"#
     )
   }
 
-  static func statefulSet(_ name: String = "db", uid: String? = nil, replicas: Int = 2, ready: Int? = 1) -> StatefulSet {
+  static func statefulSet(_ name: String = "db", uid: String? = nil, replicas: Int = 2, ready: Int? = 1) -> StatefulSet
+  {
     decode(
       StatefulSet.self,
       #"{"apiVersion":"apps/v1","kind":"StatefulSet","metadata":\#(metadata(name, uid: uid)),"spec":{"replicas":\#(replicas),"selector":{"matchLabels":{"app":"web"}},"template":\#(template)},"status":{\#(ready.map { #""readyReplicas":\#($0)"# } ?? "")}}"#
     )
   }
 
-  static func replicaSet(_ name: String = "web-1", uid: String? = nil, owner: String? = nil, created: String = "2026-01-01T10:00:00Z") -> ReplicaSet {
-    let owners = owner.map { #","ownerReferences":[{"apiVersion":"apps/v1","kind":"Deployment","name":"web","uid":"\#($0)"}]"# } ?? ""
+  static func replicaSet(
+    _ name: String = "web-1", uid: String? = nil, owner: String? = nil, created: String = "2026-01-01T10:00:00Z"
+  ) -> ReplicaSet {
+    let owners =
+      owner.map { #","ownerReferences":[{"apiVersion":"apps/v1","kind":"Deployment","name":"web","uid":"\#($0)"}]"# }
+      ?? ""
     return decode(
       ReplicaSet.self,
       #"{"apiVersion":"apps/v1","kind":"ReplicaSet","metadata":\#(metadata(name, uid: uid, created: created, extra: owners)),"spec":{"replicas":3,"selector":{"matchLabels":{"app":"web"}},"template":\#(template)},"status":{"replicas":3,"availableReplicas":2,"readyReplicas":1}}"#
@@ -99,7 +110,8 @@ enum WorkloadFixtures {
     status: String = #""startTime":"2026-01-01T10:00:00Z","completionTime":"2026-01-01T10:05:00Z","succeeded":1"#,
     deleting: Bool = false, finalizers: Bool = false
   ) -> Job {
-    var extra = owner.map { #","ownerReferences":[{"apiVersion":"batch/v1","kind":"CronJob","name":"\#($0)","uid":"u"}]"# } ?? ""
+    var extra =
+      owner.map { #","ownerReferences":[{"apiVersion":"batch/v1","kind":"CronJob","name":"\#($0)","uid":"u"}]"# } ?? ""
     if deleting { extra += #","deletionTimestamp":"2026-01-02T00:00:00Z""# }
     if finalizers { extra += #","finalizers":["f"]"# }
     return decode(
@@ -108,14 +120,18 @@ enum WorkloadFixtures {
     )
   }
 
-  static func cronJob(_ name: String = "nightly", schedule: String = "0 0 * * *", suspend: Bool? = nil, lastSchedule: String? = nil) -> CronJob {
+  static func cronJob(
+    _ name: String = "nightly", schedule: String = "0 0 * * *", suspend: Bool? = nil, lastSchedule: String? = nil
+  ) -> CronJob {
     decode(
       CronJob.self,
       #"{"apiVersion":"batch/v1","kind":"CronJob","metadata":\#(metadata(name)),"spec":{"schedule":"\#(schedule)","timeZone":"UTC",\#(suspend.map { #""suspend":\#($0),"# } ?? "")"jobTemplate":{"spec":{"completions":1,"template":\#(template)}}},"status":{\#(lastSchedule.map { #""lastScheduleTime":"\#($0)""# } ?? "")}}"#
     )
   }
 
-  static func replicationController(_ name: String = "legacy", replicas: Int = 3, current: Int? = 2) -> ReplicationController {
+  static func replicationController(_ name: String = "legacy", replicas: Int = 3, current: Int? = 2)
+    -> ReplicationController
+  {
     decode(
       ReplicationController.self,
       #"{"apiVersion":"v1","kind":"ReplicationController","metadata":\#(metadata(name)),"spec":{"replicas":\#(replicas),"selector":{"app":"web"},"minReadySeconds":5},"status":{\#(current.map { #""replicas":\#($0),"readyReplicas":1,"availableReplicas":1"# } ?? "")}}"#
@@ -123,10 +139,13 @@ enum WorkloadFixtures {
   }
 
   static func pod(
-    _ name: String, namespace: String = "default", uid: String? = nil, owner: String? = nil, labels: [String: String] = ["app": "web"],
+    _ name: String, namespace: String = "default", uid: String? = nil, owner: String? = nil,
+    labels: [String: String] = ["app": "web"],
     phase: String = "Running", ready: Bool = true
   ) -> Pod {
-    let owners = owner.map { #","ownerReferences":[{"apiVersion":"apps/v1","kind":"ReplicaSet","name":"x","uid":"\#($0)"}]"# } ?? ""
+    let owners =
+      owner.map { #","ownerReferences":[{"apiVersion":"apps/v1","kind":"ReplicaSet","name":"x","uid":"\#($0)"}]"# }
+      ?? ""
     let labelJSON = labels.map { #""\#($0.key)":"\#($0.value)""# }.joined(separator: ",")
     return decode(
       Pod.self,

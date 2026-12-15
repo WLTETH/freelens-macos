@@ -29,7 +29,9 @@ enum ReplicationControllersResources {
   static var kind: ResourceKind<ReplicationController> {
     ResourceKind(
       ReplicationController.self,
-      details: { controller, context in AnyView(ReplicationControllerDetailsSection(controller: controller, context: context)) })
+      details: { controller, context in
+        AnyView(ReplicationControllerDetailsSection(controller: controller, context: context))
+      })
   }
 
   static var list: ResourceList<ReplicationController> {
@@ -80,7 +82,11 @@ struct ReplicationControllerDetailsSection: View {
         Text("Scale").foregroundStyle(.secondary)
         if let model {
           Slider(
-            value: Binding { Double(model.sliderValue) } set: { model.sliderValue = Int($0) }, in: 0...100, step: 1,
+            value: Binding {
+              Double(model.sliderValue)
+            } set: {
+              model.sliderValue = Int($0)
+            }, in: 0...100, step: 1,
             onEditingChanged: { editing in
               if !editing { Task { await model.commit() } }
             }

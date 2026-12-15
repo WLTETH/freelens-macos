@@ -102,7 +102,9 @@ struct CronJobDetailsSection: View {
       if let limit = spec?.failedJobsHistoryLimit, limit != 0 {
         DetailRow("Failed Jobs History Limit", value: String(limit))
       }
-      if let time = cronJob.status?.lastScheduleTime { DetailRow("Last Schedule") { ResourceTimestampText(timestamp: time) } }
+      if let time = cronJob.status?.lastScheduleTime {
+        DetailRow("Last Schedule") { ResourceTimestampText(timestamp: time) }
+      }
       if let time = cronJob.status?.lastSuccessfulTime {
         DetailRow("Last Successful Run") { ResourceTimestampText(timestamp: time) }
       }
@@ -128,7 +130,9 @@ struct CronJobDetailsSection: View {
         }
       }
     }
-    .task(id: cronJob.id) { await jobs.run(store: JobsResources.kind.store(in: context.session), session: context.session) }
+    .task(id: cronJob.id) {
+      await jobs.run(store: JobsResources.kind.store(in: context.session), session: context.session)
+    }
   }
 }
 

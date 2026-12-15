@@ -64,7 +64,9 @@ enum WorkloadLogic {
   static func jobs(of cronJob: CronJob, in jobs: [Job]) -> [Job] {
     jobs.filter { job in
       job.namespace == cronJob.namespace
-        && job.ownerReferences.contains { $0.kind == (cronJob.kind ?? CronJob.resource.kind) && $0.name == cronJob.name }
+        && job.ownerReferences.contains {
+          $0.kind == (cronJob.kind ?? CronJob.resource.kind) && $0.name == cronJob.name
+        }
     }
   }
 
@@ -79,7 +81,8 @@ enum WorkloadLogic {
       job.status?.startTime.flatMap(ResourceSort.milliseconds) ?? 0
     }
     return Self.jobs(of: cronJob, in: jobs).enumerated().sorted { left, right in
-      start(left.element) == start(right.element) ? left.offset < right.offset : start(left.element) > start(right.element)
+      start(left.element) == start(right.element)
+        ? left.offset < right.offset : start(left.element) > start(right.element)
     }.map(\.element)
   }
 

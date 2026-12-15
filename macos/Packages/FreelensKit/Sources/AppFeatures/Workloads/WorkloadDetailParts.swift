@@ -116,7 +116,8 @@ struct WorkloadTolerationsRow: View {
             }
           }
           Divider()
-          ForEach(Array(WorkloadTolerationColumn.sorted(tolerations, by: sortBy).enumerated()), id: \.offset) { _, item in
+          ForEach(Array(WorkloadTolerationColumn.sorted(tolerations, by: sortBy).enumerated()), id: \.offset) {
+            _, item in
             GridRow {
               Text(item.key ?? "")
               Text(item.operator ?? "")
@@ -186,7 +187,8 @@ struct WorkloadPodStatusRow: View {
         HStack(spacing: 12) {
           ForEach(WorkloadLogic.statusCounts(of: pods), id: \.status) { entry in
             Text("\(entry.status): \(entry.count)")
-              .foregroundStyle(WorkloadTone.tone(ofStatus: entry.status).map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(.primary))
+              .foregroundStyle(
+                WorkloadTone.tone(ofStatus: entry.status).map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(.primary))
           }
         }
       }
@@ -236,7 +238,9 @@ struct WorkloadConditionsCell: View {
       ForEach(Array(WorkloadLogic.listedConditions(conditions).enumerated()), id: \.offset) { _, entry in
         Text(entry.name)
           .lineLimit(1)
-          .foregroundStyle(WorkloadLogic.isFailing(entry.condition) ? AnyShapeStyle(StatusTone.error.text) : AnyShapeStyle(.primary))
+          .foregroundStyle(
+            WorkloadLogic.isFailing(entry.condition) ? AnyShapeStyle(StatusTone.error.text) : AnyShapeStyle(.primary)
+          )
           .help(WorkloadLogic.conditionLines(entry.condition).joined(separator: "\n"))
       }
     }
@@ -287,13 +291,17 @@ struct WorkloadPodsSection: View {
         Divider()
         ForEach(WorkloadPodColumn.sorted(pods, by: sort), id: \.id) { pod in
           GridRow {
-            ResourceCells.link(pod.name, to: context.link(kind: "Pod", apiVersion: "v1", name: pod.name, namespace: pod.namespace), context: context)
+            ResourceCells.link(
+              pod.name, to: context.link(kind: "Pod", apiVersion: "v1", name: pod.name, namespace: pod.namespace),
+              context: context)
             if ownerKind != "Node" {
               ResourceCells.link(
-                pod.nodeName ?? "", to: context.link(kind: "Node", apiVersion: "v1", name: pod.nodeName), context: context)
+                pod.nodeName ?? "", to: context.link(kind: "Node", apiVersion: "v1", name: pod.nodeName),
+                context: context)
             }
             ResourceCells.link(
-              pod.namespace ?? "", to: context.link(kind: "Namespace", apiVersion: "v1", name: pod.namespace), context: context)
+              pod.namespace ?? "", to: context.link(kind: "Namespace", apiVersion: "v1", name: pod.namespace),
+              context: context)
             Text("\(pod.runningContainers.count) / \(pod.containers.count)")
             ResourceCells.text(WorkloadPodColumn.ports(of: pod).label)
               .help(WorkloadPodColumn.ports(of: pod).tooltip)
@@ -346,7 +354,8 @@ enum WorkloadPodColumn: CaseIterable {
     if ports.isEmpty { return ("-", "-") }
     return (
       ports.map { String($0.containerPort) }.joined(separator: ", "),
-      ports.map { "\($0.name.map { "\($0):" } ?? "")\($0.containerPort)/\($0.protocolName ?? "TCP")" }.joined(separator: ", ")
+      ports.map { "\($0.name.map { "\($0):" } ?? "")\($0.containerPort)/\($0.protocolName ?? "TCP")" }.joined(
+        separator: ", ")
     )
   }
 }

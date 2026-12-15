@@ -14,7 +14,8 @@ import SwiftUI
 enum WorkloadSheet {
   static func present<Content: View>(@ViewBuilder _ content: @escaping (_ dismiss: @escaping () -> Void) -> Content) {
     guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
-    let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+    let panel = NSPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 420, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
     let dismiss: () -> Void = { [weak window, weak panel] in
       guard let window, let panel else { return }
       window.endSheet(panel)
@@ -94,7 +95,11 @@ struct WorkloadScaleDialog: View {
         Text("Desired number of replicas: \(model.desiredReplicas)")
           .accessibilityIdentifier("desired-scale")
         Slider(
-          value: Binding { Double(model.desiredReplicas) } set: { model.desiredReplicas = Int($0) },
+          value: Binding {
+            Double(model.desiredReplicas)
+          } set: {
+            model.desiredReplicas = Int($0)
+          },
           in: 0...Double(model.scaleMax), step: 1
         ) {
           Text("Desired number of replicas")
@@ -110,9 +115,11 @@ struct WorkloadScaleDialog: View {
           .disabled(!model.isReady)
       }
       if model.showsWarning {
-        Label("High number of replicas may cause cluster performance issues", systemImage: "exclamationmark.triangle.fill")
-          .foregroundStyle(StatusTone.warning.text)
-          .accessibilityIdentifier("warning")
+        Label(
+          "High number of replicas may cause cluster performance issues", systemImage: "exclamationmark.triangle.fill"
+        )
+        .foregroundStyle(StatusTone.warning.text)
+        .accessibilityIdentifier("warning")
       }
       if let error = model.error {
         Text(error).foregroundStyle(StatusTone.error.text)
@@ -227,7 +234,11 @@ struct WorkloadTriggerDialog: View {
   }
 
   private var lowercased: Binding<String> {
-    Binding { model.jobName } set: { model.jobName = $0.lowercased() }
+    Binding {
+      model.jobName
+    } set: {
+      model.jobName = $0.lowercased()
+    }
   }
 
   private func run() {

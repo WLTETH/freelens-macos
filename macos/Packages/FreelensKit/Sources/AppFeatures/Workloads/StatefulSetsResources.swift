@@ -69,7 +69,9 @@ struct StatefulSetDetailsSection: View {
     WorkloadLinesRow(name: "Images", lines: statefulSet.images)
     WorkloadTolerationsRow(tolerations: statefulSet.tolerations)
     WorkloadAffinitiesRow(template: statefulSet.spec?.template)
-    WorkloadChildPods(context: context, id: statefulSet.id, select: { WorkloadLogic.pods(ownedBy: statefulSet.id, in: $0) }) {
+    WorkloadChildPods(
+      context: context, id: statefulSet.id, select: { WorkloadLogic.pods(ownedBy: statefulSet.id, in: $0) }
+    ) {
       pods, isLoaded in
       WorkloadPodStatusRow(pods: pods)
       WorkloadPodsSection(pods: pods, isLoaded: isLoaded, context: context, ownerKind: "StatefulSet")

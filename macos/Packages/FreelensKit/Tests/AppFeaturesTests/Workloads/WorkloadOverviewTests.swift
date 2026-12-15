@@ -21,15 +21,19 @@ import Testing
     shows: (String, String) -> Bool = { _, _ in true }
   ) -> [WorkloadStatusSummary] {
     Logic.summaries(
-      pods: pods, deployments: deployments, daemonSets: daemonSets, statefulSets: statefulSets, replicaSets: replicaSets,
+      pods: pods, deployments: deployments, daemonSets: daemonSets, statefulSets: statefulSets,
+      replicaSets: replicaSets,
       jobs: jobs, cronJobs: cronJobs, shows: shows)
   }
 
   @Test func showsACardPerKindInTheOrderOfElectron() {
     let cards = summaries()
-    #expect(cards.map(\.title) == ["Pods", "Deployments", "DaemonSets", "StatefulSets", "ReplicaSets", "Jobs", "CronJobs"])
     #expect(
-      cards.map(\.path) == ["/pods", "/deployments", "/daemonsets", "/statefulsets", "/replicasets", "/jobs", "/cronjobs"])
+      cards.map(\.title) == ["Pods", "Deployments", "DaemonSets", "StatefulSets", "ReplicaSets", "Jobs", "CronJobs"])
+    #expect(
+      cards.map(\.path) == [
+        "/pods", "/deployments", "/daemonsets", "/statefulsets", "/replicasets", "/jobs", "/cronjobs",
+      ])
     #expect(cards.allSatisfy { $0.total == 0 && $0.statuses.isEmpty })
   }
 
@@ -54,8 +58,14 @@ import Testing
   @Test func countsADeploymentByTheWorstStatusOfItsPods() {
     let pods = [F.pod("a"), F.pod("b", phase: "Pending")]
     let healthy = F.deployment("healthy", uid: "d1")
-    let pending = F.decode(Deployment.self, #"{"metadata":{"name":"p","namespace":"default","uid":"d2"},"spec":{"template":{"metadata":{"labels":{"app":"web"}}}}}"#)
-    let idle = F.decode(Deployment.self, #"{"metadata":{"name":"i","namespace":"default","uid":"d3"},"spec":{"template":{"metadata":{"labels":{"app":"none"}}}}}"#)
+    let pending = F.decode(
+      Deployment.self,
+      #"{"metadata":{"name":"p","namespace":"default","uid":"d2"},"spec":{"template":{"metadata":{"labels":{"app":"web"}}}}}"#
+    )
+    let idle = F.decode(
+      Deployment.self,
+      #"{"metadata":{"name":"i","namespace":"default","uid":"d3"},"spec":{"template":{"metadata":{"labels":{"app":"none"}}}}}"#
+    )
     let card = summaries(pods: pods, deployments: [healthy, pending, idle])[1]
     #expect(card.total == 3)
     // `healthy` and `pending` both match the pods, which include a pending one; `idle` has no pods.
@@ -84,7 +94,10 @@ import Testing
     let card = summaries(pods: pods, jobs: jobs)[5]
     #expect(card.total == 5)
     // A job without pods counts as succeeded.
-    #expect(Dictionary(uniqueKeysWithValues: card.statuses.map { ($0.label, $0.count) }) == ["Running": 1, "Succeeded": 2, "Pending": 1, "Failed": 1])
+    #expect(
+      Dictionary(uniqueKeysWithValues: card.statuses.map { ($0.label, $0.count) }) == [
+        "Running": 1, "Succeeded": 2, "Pending": 1, "Failed": 1,
+      ])
     #expect(card.statuses.map(\.label) == ["Running", "Succeeded", "Pending", "Failed"])
   }
 
@@ -96,7 +109,9 @@ import Testing
   }
 
   @Test func dropsTheStatusesItDoesNotKnowAndThoseWithoutItems() {
-    let entries = Logic.entries([("Weird", 3), ("running", 0), ("Terminated", 2), ("RUNNING", 1), ("unknown", 4), ("evicted", 1)])
+    let entries = Logic.entries([
+      ("Weird", 3), ("running", 0), ("Terminated", 2), ("RUNNING", 1), ("unknown", 4), ("evicted", 1),
+    ])
     #expect(entries.map(\.label) == ["Running", "Terminated", "Unknown", "Evicted"])
     #expect(entries.map(\.count) == [1, 2, 4, 1])
     #expect(entries.map(\.tone) == [.ok, .terminated, .vague, .error])
@@ -127,7 +142,10 @@ import Testing
       let path = String(request.path.dropFirst(KubeClient.apiBase.count).prefix { $0 != "?" })
       switch path {
       case "/apis/batch":
-        return (200, #"{"preferredVersion":{"groupVersion":"batch/v1","version":"v1"},"versions":[{"groupVersion":"batch/v1","version":"v1"}]}"#)
+        return (
+          200,
+          #"{"preferredVersion":{"groupVersion":"batch/v1","version":"v1"},"versions":[{"groupVersion":"batch/v1","version":"v1"}]}"#
+        )
       case "/apis/batch/v1":
         return (200, #"{"resources":[{"name":"jobs"},{"name":"cronjobs"}]}"#)
       default:
@@ -139,7 +157,9 @@ import Testing
     let model = WorkloadsOverviewModel()
     let task = Task { await model.run(session: session) }
     await waitUntil { transport.requests.filter { $0.path.contains("watch=1") }.count == 8 }
-    let listed = transport.requests.filter { !$0.path.contains("watch=1") }.map { String($0.path.split(separator: "?")[0]) }
+    let listed = transport.requests.filter { !$0.path.contains("watch=1") }.map {
+      String($0.path.split(separator: "?")[0])
+    }
     for plural in ["pods", "deployments", "daemonsets", "statefulsets", "replicasets", "jobs", "cronjobs", "events"] {
       #expect(listed.contains { $0.hasSuffix("/namespaces/default/\(plural)") }, "\(plural) was not listed")
     }

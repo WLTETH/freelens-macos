@@ -49,7 +49,8 @@ enum JobsResources {
       .text(id: Column.name, title: "Name", minWidth: 120, idealWidth: 240) { $0.name },
       .namespace(context: context),
       ResourceColumn(
-        id: Column.resumed, title: "Resumed", minWidth: 60, idealWidth: 80, sortKey: { .text(String(!($0.isSuspended ?? false))) }
+        id: Column.resumed, title: "Resumed", minWidth: 60, idealWidth: 80,
+        sortKey: { .text(String(!($0.isSuspended ?? false))) }
       ) { BooleanBadge(!($0.isSuspended ?? false)) },
       ResourceColumn(
         id: Column.status, title: "Status", minWidth: 80, idealWidth: 100,
@@ -127,7 +128,8 @@ struct JobDetailsSection: View {
     }
     WorkloadTolerationsRow(tolerations: job.tolerations)
     WorkloadAffinitiesRow(template: spec?.template)
-    WorkloadChildPods(context: context, id: job.id, select: { WorkloadLogic.pods(ownedBy: job.id, in: $0) }) { pods, isLoaded in
+    WorkloadChildPods(context: context, id: job.id, select: { WorkloadLogic.pods(ownedBy: job.id, in: $0) }) {
+      pods, isLoaded in
       WorkloadPodStatusRow(pods: pods)
       WorkloadConditionsRow(conditions: job.conditions)
       WorkloadPodsSection(pods: pods, isLoaded: isLoaded, context: context, ownerKind: "Job")

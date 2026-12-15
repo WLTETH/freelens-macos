@@ -76,7 +76,8 @@ enum WorkloadOverviewLogic {
     }
     return order.compactMap { name in
       guard let count = sums[name], let tone = tone(of: name) else { return nil }
-      return WorkloadStatusEntry(label: name.prefix(1).uppercased() + name.dropFirst(), count: count, tone: tone, health: health(of: name))
+      return WorkloadStatusEntry(
+        label: name.prefix(1).uppercased() + name.dropFirst(), count: count, tone: tone, health: health(of: name))
     }
   }
 
@@ -119,11 +120,16 @@ enum WorkloadOverviewLogic {
     replicaSets: [ReplicaSet], jobs: [Job], cronJobs: [CronJob], shows: (_ apiName: String, _ group: String) -> Bool
   ) -> [WorkloadStatusSummary] {
     var cards: [WorkloadStatusSummary] = []
-    func add(_ title: String, _ path: String, _ apiName: String, _ group: String, _ total: Int, _ counts: () -> [(status: String, count: Int)]) {
+    func add(
+      _ title: String, _ path: String, _ apiName: String, _ group: String, _ total: Int,
+      _ counts: () -> [(status: String, count: Int)]
+    ) {
       guard shows(apiName, group) else { return }
       cards.append(WorkloadStatusSummary(title: title, path: path, total: total, statuses: entries(counts())))
     }
-    add("Pods", "/pods", "pods", "", pods.count) { WorkloadLogic.statusCounts(of: pods).sorted { $0.status > $1.status } }
+    add("Pods", "/pods", "pods", "", pods.count) {
+      WorkloadLogic.statusCounts(of: pods).sorted { $0.status > $1.status }
+    }
     add("Deployments", "/deployments", "deployments", "apps", deployments.count) {
       rolledUp(deployments) { WorkloadLogic.pods(of: $0, in: pods) }
     }
@@ -254,9 +260,13 @@ struct WorkloadStatusCards: View {
   var body: some View {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 12, alignment: .top)], spacing: 12) {
       ForEach(summaries) { summary in
-        Button { context.navigate(toPage: summary.path) } label: { WorkloadStatusCard(summary: summary, emptyText: emptyText(filter)) }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("workload-status-card-\(summary.title.lowercased())")
+        Button {
+          context.navigate(toPage: summary.path)
+        } label: {
+          WorkloadStatusCard(summary: summary, emptyText: emptyText(filter))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("workload-status-card-\(summary.title.lowercased())")
       }
     }
   }
@@ -322,9 +332,13 @@ struct WorkloadStatusRings: View {
   var body: some View {
     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
       ForEach(summaries) { summary in
-        Button { context.navigate(toPage: summary.path) } label: { WorkloadStatusRing(summary: summary, emptyText: emptyText(filter)) }
-          .buttonStyle(.plain)
-          .accessibilityIdentifier("workload-overview-status-chart-\(summary.title.lowercased())")
+        Button {
+          context.navigate(toPage: summary.path)
+        } label: {
+          WorkloadStatusRing(summary: summary, emptyText: emptyText(filter))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("workload-overview-status-chart-\(summary.title.lowercased())")
       }
     }
   }

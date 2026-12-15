@@ -206,8 +206,9 @@ import Testing
   @Test func writesTheRestartAndSuspendPatches() throws {
     let patch = WorkloadLogic.restartPatch(now: Date(timeIntervalSince1970: 1_767_261_600.5))
     let body = try #require(try JSONSerialization.jsonObject(with: patch) as? [String: Any])
-    let annotations = (((body["spec"] as? [String: Any])?["template"] as? [String: Any])?["metadata"] as? [String: Any])?[
-      "annotations"] as? [String: String]
+    let annotations =
+      (((body["spec"] as? [String: Any])?["template"] as? [String: Any])?["metadata"] as? [String: Any])?[
+        "annotations"] as? [String: String]
     #expect(annotations == ["kubectl.kubernetes.io/restartedAt": "2026-01-01T10:00:00.500Z"])
     #expect(String(decoding: WorkloadLogic.suspendPatch(true), as: UTF8.self) == #"{"spec":{"suspend":true}}"#)
     #expect(String(decoding: WorkloadLogic.suspendPatch(false), as: UTF8.self) == #"{"spec":{"suspend":false}}"#)

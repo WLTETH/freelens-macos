@@ -156,7 +156,8 @@ struct DeploymentReplicaSets: View {
       }
     }
     .task(id: deployment.id) {
-      async let sets: Void = replicaSets.run(store: ReplicaSetsResources.kind.store(in: context.session), session: context.session)
+      async let sets: Void = replicaSets.run(
+        store: ReplicaSetsResources.kind.store(in: context.session), session: context.session)
       async let all: Void = pods.run(store: context.session.pods, session: context.session)
       _ = await (sets, all)
     }

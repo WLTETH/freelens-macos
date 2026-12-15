@@ -85,7 +85,8 @@ struct DaemonSetDetailsSection: View {
     DetailRow("Strategy Type", value: daemonSet.spec?.updateStrategy?.type)
     WorkloadTolerationsRow(tolerations: daemonSet.tolerations)
     WorkloadAffinitiesRow(template: daemonSet.spec?.template)
-    WorkloadChildPods(context: context, id: daemonSet.id, select: { WorkloadLogic.pods(ownedBy: daemonSet.id, in: $0) }) {
+    WorkloadChildPods(context: context, id: daemonSet.id, select: { WorkloadLogic.pods(ownedBy: daemonSet.id, in: $0) })
+    {
       pods, isLoaded in
       WorkloadPodStatusRow(pods: pods)
       WorkloadPodsSection(pods: pods, isLoaded: isLoaded, context: context, ownerKind: "DaemonSet")

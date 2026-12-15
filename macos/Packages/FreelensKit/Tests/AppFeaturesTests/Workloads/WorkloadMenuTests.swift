@@ -17,7 +17,10 @@ func item(_ id: String, in items: [ObjectMenuItem]) throws -> ObjectMenuItem {
   return found
 }
 
-enum WorkloadTestError: Error { case noItem(String), noQuestion }
+enum WorkloadTestError: Error {
+  case noItem(String)
+  case noQuestion
+}
 
 /// The text of the question the menu asked.
 @MainActor
@@ -32,7 +35,10 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
     let path = String(request.path.dropFirst(KubeClient.apiBase.count).prefix { $0 != "?" })
     switch path {
     case "/apis/batch":
-      return (200, #"{"preferredVersion":{"groupVersion":"batch/v1","version":"v1"},"versions":[{"groupVersion":"batch/v1","version":"v1"}]}"#)
+      return (
+        200,
+        #"{"preferredVersion":{"groupVersion":"batch/v1","version":"v1"},"versions":[{"groupVersion":"batch/v1","version":"v1"}]}"#
+      )
     case "/apis/batch/v1":
       return (200, #"{"resources":[{"name":"jobs"},{"name":"cronjobs"}]}"#)
     default:
@@ -65,9 +71,11 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
     let context = context()
     context.actions.logs = { _, _ in }
     context.actions.edit = { _ in }
-    #expect(titles(DeploymentsResources.kind, F.deployment(), context) == ["Logs", "Scale", "Restart", "Edit", "Delete"])
+    #expect(
+      titles(DeploymentsResources.kind, F.deployment(), context) == ["Logs", "Scale", "Restart", "Edit", "Delete"])
     #expect(titles(DaemonSetsResources.kind, F.daemonSet(), context) == ["Logs", "Restart", "Edit", "Delete"])
-    #expect(titles(StatefulSetsResources.kind, F.statefulSet(), context) == ["Logs", "Scale", "Restart", "Edit", "Delete"])
+    #expect(
+      titles(StatefulSetsResources.kind, F.statefulSet(), context) == ["Logs", "Scale", "Restart", "Edit", "Delete"])
     #expect(titles(ReplicaSetsResources.kind, F.replicaSet(), context) == ["Logs", "Scale", "Edit", "Delete"])
     #expect(titles(JobsResources.kind, F.job(), context) == ["Logs", "Suspend", "Edit", "Delete"])
     #expect(titles(CronJobsResources.kind, F.cronJob(), context) == ["Trigger", "Suspend", "Edit", "Delete"])
@@ -121,7 +129,10 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
     try item("workload-restart", in: StatefulSetsResources.kind.menu(for: F.statefulSet(), context: context)).action()
     #expect(try question(context) == "Are you sure you want to restart StatefulSet db?")
     await context.confirm.confirmRequest()
-    #expect(transport.writes.map(\.path).map { $0.split(separator: "/").suffix(2).joined(separator: "/") } == ["daemonsets/agent", "statefulsets/db"])
+    #expect(
+      transport.writes.map(\.path).map { $0.split(separator: "/").suffix(2).joined(separator: "/") } == [
+        "daemonsets/agent", "statefulsets/db",
+      ])
   }
 
   @Test func cancellingTheQuestionSendsNothing() async throws {
@@ -162,9 +173,11 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
     let transport = ScriptedTransport { _ in (500, #"{"message":"boom"}"#) }
     let notifications = NotificationStore()
     let session = ResourceKitFixtures.session(transport: transport)
-    let resources = ClusterResources(registrations: [], notifications: notifications, defaults: ResourceKitFixtures.defaults())
+    let resources = ClusterResources(
+      registrations: [], notifications: notifications, defaults: ResourceKitFixtures.defaults())
     let context = ResourceContext(
-      clusterId: "c1", page: "/deployments", session: session, frame: ClusterFrameModel(defaults: ResourceKitFixtures.defaults()),
+      clusterId: "c1", page: "/deployments", session: session,
+      frame: ClusterFrameModel(defaults: ResourceKitFixtures.defaults()),
       resources: resources, navigate: { _ in })
     try item("workload-restart", in: DeploymentsResources.kind.menu(for: F.deployment(), context: context)).action()
     await context.confirm.confirmRequest()
@@ -198,7 +211,8 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
   }
 
   @Test func staysNotReadyWhenTheReplicasCannotBeRead() async {
-    let model = WorkloadScaleModel(kindName: "Deployment", name: "web", loadReplicas: { throw KubeError.http(404) }, scale: { _ in })
+    let model = WorkloadScaleModel(
+      kindName: "Deployment", name: "web", loadReplicas: { throw KubeError.http(404) }, scale: { _ in })
     await model.load()
     #expect(!model.isReady)
     #expect(model.error != nil)
@@ -353,7 +367,10 @@ func workloadCluster(replicas: Int = 4) -> ScriptedTransport {
   @Test func refusesACronJobWithoutATemplate() async throws {
     let transport = workloadCluster()
     let session = ResourceKitFixtures.session(transport: transport)
-    let cron = F.decode(CronJob.self, #"{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"empty","namespace":"default"},"spec":{"schedule":"* * * * *"}}"#)
+    let cron = F.decode(
+      CronJob.self,
+      #"{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"empty","namespace":"default"},"spec":{"schedule":"* * * * *"}}"#
+    )
     await #expect(throws: WorkloadError.noJobTemplate("empty")) {
       try await WorkloadActions.trigger(cron, jobName: "x", client: session.client)
     }
