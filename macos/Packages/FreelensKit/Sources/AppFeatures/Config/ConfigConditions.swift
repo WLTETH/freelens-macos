@@ -73,6 +73,7 @@ enum ConfigConditions {
 
   /// `getTooltip`: each field with a value, by the name of the field, as `Name: value`. A time shows
   /// as "5m ago (date)".
+  @MainActor
   static func tooltip(_ condition: KubeCondition, now: Date = Date()) -> String {
     let fields: [(String, String?)] = [
       ("lastHeartbeatTime", condition.lastHeartbeatTime), ("lastProbeTime", condition.lastProbeTime),
