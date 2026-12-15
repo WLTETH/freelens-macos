@@ -19,6 +19,10 @@ public final class ClusterResources {
   /// The actions of the dock and of the dialogs, which their features set.
   public let actions = ResourceActionSlots()
   public let confirm: ConfirmPresenter
+  /// Where the details and dialogs of the kinds show the result of an action.
+  public let notifications: NotificationStore?
+  /// The control channel of the sidecar once it is connected, for the kinds that ask main to work.
+  public private(set) var messaging: (any ShellMessaging)?
   /// `lens-user-store`, for the hidden columns and the linked search.
   let userStore = SyncedCoreStore(configName: UserPreferencesAccess.configName)
   let tableSettings: ResourceTableSettings
@@ -32,12 +36,14 @@ public final class ClusterResources {
 
   init(registrations: [ClusterResourceRegistration], notifications: NotificationStore?, defaults: UserDefaults) {
     confirm = ConfirmPresenter(notifications: notifications)
+    self.notifications = notifications
     tableSettings = ResourceTableSettings(defaults: defaults)
     pages = registrations.flatMap(\.pages)
     kinds = registrations.flatMap(\.kinds)
   }
 
   func connect(to messaging: any ShellMessaging) async {
+    self.messaging = messaging
     await userStore.connect(to: messaging)
   }
 
