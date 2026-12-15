@@ -169,14 +169,25 @@ private struct CronJobChildJob: View {
 @MainActor
 final class WorkloadJobsCache {
   static let shared = WorkloadJobsCache()
-  private var caches: [ObjectIdentifier: WorkloadWatchedObjects<Job>] = [:]
-
-  func objects(for session: ClusterSession) -> WorkloadWatchedObjects<Job> {
-    if let cache = caches[ObjectIdentifier(session)] { return cache }
-    let cache = WorkloadWatchedObjects<Job>()
-    caches[ObjectIdentifier(session)] = cache
-    return cache
+  private struct Entry {
+    weak var session: ClusterSession?
+    let objects: WorkloadWatchedObjects<Job>
   }
+
+  private var caches: [ObjectIdentifier: Entry] = [:]
+
+  /// The jobs of a session. An entry of a session that has ended is dropped, so that a new session
+  /// at the same address never reads the jobs of the old one.
+  func objects(for session: ClusterSession) -> WorkloadWatchedObjects<Job> {
+    caches = caches.filter { $0.value.session != nil }
+    let key = ObjectIdentifier(session)
+    if let entry = caches[key], entry.session === session { return entry.objects }
+    let objects = WorkloadWatchedObjects<Job>()
+    caches[key] = Entry(session: session, objects: objects)
+    return objects
+  }
+
+  var count: Int { caches.values.filter { $0.session != nil }.count }
 }
 
 /// Keeps the job store of the session loaded while the cron jobs list shows. It has no content.
