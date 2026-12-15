@@ -272,3 +272,33 @@ import Testing
     #expect(PodEnvironment.pathTokens("a.b[0]['c.d']") == [.key("a"), .key("b"), .index(0), .key("c.d")])
   }
 }
+
+@Suite struct PodTolerationsTableTests {
+  private let tolerations = [
+    ClusterFixtures.decode(Toleration.self, ["key": "b", "operator": "Exists", "effect": "NoSchedule", "tolerationSeconds": 30]),
+    ClusterFixtures.decode(Toleration.self, ["key": "a", "operator": "Equal", "value": "x", "effect": "NoExecute"]),
+    ClusterFixtures.decode(Toleration.self, ["key": "c", "operator": "Exists", "tolerationSeconds": 5]),
+  ]
+
+  private func keys(_ sort: ListSortParams) -> [String] {
+    PodTolerationsTable.sorted(tolerations, by: sort).map { $0.key ?? "" }
+  }
+
+  @Test func keepsTheOrderWithoutASort() {
+    #expect(keys(ListSortParams()) == ["b", "a", "c"])
+  }
+
+  @Test func sortsByKeyAndSeconds() {
+    #expect(keys(ListSortParams(sortBy: "key", orderBy: .asc)) == ["a", "b", "c"])
+    #expect(keys(ListSortParams(sortBy: "key", orderBy: .desc)) == ["c", "b", "a"])
+    #expect(keys(ListSortParams(sortBy: "seconds", orderBy: .asc)) == ["a", "c", "b"])
+    #expect(keys(ListSortParams(sortBy: "seconds", orderBy: .desc)) == ["b", "c", "a"])
+  }
+
+  @Test func doesNotSortByValueAsElectronDoesNot() {
+    #expect(keys(ListSortParams(sortBy: "value", orderBy: .asc)) == ["b", "a", "c"])
+    #expect(PodTolerationsTable.toggled(ListSortParams(), column: .value) == ListSortParams())
+    #expect(
+      PodTolerationsTable.toggled(ListSortParams(), column: .key) == ListSortParams(sortBy: "key", orderBy: .asc))
+  }
+}

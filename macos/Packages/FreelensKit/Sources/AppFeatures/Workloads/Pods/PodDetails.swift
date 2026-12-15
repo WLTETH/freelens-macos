@@ -167,23 +167,57 @@ struct PodDetailsSection: View {
   }
 }
 
-/// The tolerations of a pod, behind a Show / Hide toggle (`PodDetailsTolerations`).
+/// The columns of the tolerations table and what each sorts by (`PodTolerations`). The Value column
+/// has no sort in the Electron app.
+enum PodTolerationsTable {
+  enum Column: String, CaseIterable {
+    case key, `operator`, value, effect, seconds
+
+    var title: String { self == .seconds ? "Seconds" : rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+
+    var isSortable: Bool { self != .value }
+
+    func sortKey(_ toleration: Toleration) -> SortKey {
+      switch self {
+      case .key: .optional(toleration.key)
+      case .operator: .optional(toleration.operator)
+      case .effect: .optional(toleration.effect)
+      case .seconds: toleration.tolerationSeconds.map { .number(Double($0)) } ?? SortKey.none
+      case .value: SortKey.none
+      }
+    }
+  }
+
+  /// The tolerations in the order of the sort; as they came without one.
+  static func sorted(_ tolerations: [Toleration], by sort: ListSortParams) -> [Toleration] {
+    guard let id = sort.sortBy, let column = Column(rawValue: id), column.isSortable, let direction = sort.orderBy
+    else { return tolerations }
+    return ListSorting.sorted(tolerations, by: { column.sortKey($0) }, direction: direction)
+  }
+
+  /// The sort after a click on a header: nothing happens for a column that does not sort.
+  static func toggled(_ sort: ListSortParams, column: Column) -> ListSortParams {
+    column.isSortable ? sort.toggled(column: column.rawValue) : sort
+  }
+}
+
+/// The tolerations of a pod, behind a Show / Hide toggle (`PodDetailsTolerations`). A click on a
+/// header sorts the table.
 struct PodTolerationsRow: View {
   let tolerations: [Toleration]
+  @State private var sort = ListSortParams()
 
   var body: some View {
     DetailDisclosureRow("Tolerations (\(tolerations.count))") {
       Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
         GridRow {
-          Text("Key")
-          Text("Operator")
-          Text("Value")
-          Text("Effect")
-          Text("Seconds")
+          ForEach(PodTolerationsTable.Column.allCases, id: \.self) { column in
+            header(column)
+          }
         }
         .foregroundStyle(.secondary)
         Divider()
-        ForEach(Array(tolerations.enumerated()), id: \.offset) { _, toleration in
+        ForEach(Array(PodTolerationsTable.sorted(tolerations, by: sort).enumerated()), id: \.offset) { _, toleration in
           GridRow {
             Text(toleration.key ?? "")
             Text(toleration.operator ?? "")
@@ -194,6 +228,25 @@ struct PodTolerationsRow: View {
           .textSelection(.enabled)
         }
       }
+    }
+  }
+
+  @ViewBuilder private func header(_ column: PodTolerationsTable.Column) -> some View {
+    if column.isSortable {
+      Button {
+        sort = PodTolerationsTable.toggled(sort, column: column)
+      } label: {
+        HStack(spacing: 2) {
+          Text(column.title)
+          if sort.sortBy == column.rawValue {
+            Image(systemName: sort.orderBy == .desc ? "chevron.down" : "chevron.up").imageScale(.small)
+          }
+        }
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Sort by \(column.title)")
+    } else {
+      Text(column.title)
     }
   }
 }
