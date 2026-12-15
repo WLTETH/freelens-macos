@@ -46,6 +46,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var isStartingHidden = false
   private var windowObserver: (any NSObjectProtocol)?
 
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    // The variant of the last run, before the sidecar answers.
+    ThemeAppearance.apply(ThemeAppearance.stored())
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     // The open-application event of the launch is current here; in applicationWillFinishLaunching
     // it is not yet. SwiftUI has ordered the main window in, but not drawn it.
@@ -109,6 +114,10 @@ final class AppShell {
     model.pageProviders.append(ClusterSettingsPageProvider(shell: model))
     model.pageProviders.append(PreferencesPageProvider(preferences: preferences))
     preferences.onOpenAtLoginChange = { LoginItem.set($0) }
+    preferences.onThemeVariantChange = {
+      ThemeAppearance.store($0)
+      ThemeAppearance.apply($0)
+    }
     // The sidecar takes the focus to show its file dialogs in front; take it back when they close.
     preferences.onDialogClosed = { NSApp.activate() }
     cluster.install()

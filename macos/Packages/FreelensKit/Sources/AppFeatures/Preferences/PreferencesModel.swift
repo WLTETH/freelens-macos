@@ -41,6 +41,12 @@ public final class PreferencesModel {
   /// app registers itself as a login item there: the headless sidecar leaves it to the app.
   @ObservationIgnored public var onOpenAtLoginChange: (@MainActor (Bool) -> Void)?
 
+  /// Called with the variant the app shows each time the preferences load and each time it
+  /// changes: the chosen one, or the only variant of a theme that has one. The native app sets the
+  /// appearance of its windows there.
+  @ObservationIgnored public var onThemeVariantChange: (@MainActor (ThemeVariant) -> Void)?
+  @ObservationIgnored private var publishedVariant: ThemeVariant?
+
   /// Called when a request that can show a file dialog of main returns. The dialog takes the
   /// focus from the app, so the native app takes it back there.
   @ObservationIgnored public var onDialogClosed: (@MainActor () -> Void)?
@@ -73,6 +79,21 @@ public final class PreferencesModel {
 
   // MARK: Connection
 
+  /// The variant the app shows: the only variant of a theme that has one, as `getEffectiveVariant`
+  /// picks it, otherwise the choice.
+  public var effectiveThemeVariant: ThemeVariant {
+    let variants = themes.theme(named: preferences.theme).variants.map(\.variant)
+    if variants.count == 1, let only = ThemeVariant(rawValue: variants[0].rawValue) { return only }
+    return preferences.themeVariant
+  }
+
+  private func publishThemeVariant() {
+    let variant = effectiveThemeVariant
+    guard variant != publishedVariant else { return }
+    publishedVariant = variant
+    onThemeVariantChange?(variant)
+  }
+
   /// Loads the preferences and the themes from main, and follows their changes.
   public func connect(to messaging: any ShellMessaging) async {
     disconnect()
@@ -85,8 +106,10 @@ public final class PreferencesModel {
         let updates = try await messaging.messages(on: PreferencesChannels.importedThemesUpdate)
         let initial = try await messaging.request(PreferencesChannels.initialImportedThemes, payload: .null)
         self?.themes = ThemeCatalog(importedState: initial)
+        self?.publishThemeVariant()
         for try await state in updates {
           self?.themes = ThemeCatalog(importedState: state)
+          self?.publishThemeVariant()
         }
       } catch {
         Self.logger.error("The themes stopped: \(String(describing: error), privacy: .public)")
@@ -155,6 +178,7 @@ public final class PreferencesModel {
     if !wasLoaded || previous.openAtLogin != preferences.openAtLogin {
       onOpenAtLoginChange?(preferences.openAtLogin)
     }
+    publishThemeVariant()
   }
 
   static func preferencesObject(of store: JSONValue) -> [String: JSONValue] {
@@ -181,6 +205,7 @@ public final class PreferencesModel {
     if previousOpenAtLogin != preferences.openAtLogin {
       onOpenAtLoginChange?(preferences.openAtLogin)
     }
+    publishThemeVariant()
 
     // One send after the other, so that main gets the changes in their order.
     let previous = lastSend
