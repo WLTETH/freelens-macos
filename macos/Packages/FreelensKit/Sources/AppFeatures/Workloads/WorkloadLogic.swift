@@ -241,7 +241,9 @@ enum WorkloadLogic {
     let body: [String: [String: [String: [String: [String: String]]]]] = [
       "spec": ["template": ["metadata": ["annotations": [restartAnnotation: stamp]]]]
     ]
-    return (try? JSONEncoder().encode(body)) ?? Data()
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    return (try? encoder.encode(body)) ?? Data()
   }
 
   /// The patch of `suspend` and `resume`.
