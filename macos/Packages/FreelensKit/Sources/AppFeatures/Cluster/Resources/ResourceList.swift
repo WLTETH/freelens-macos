@@ -269,13 +269,15 @@ final class ResourceListModel<T: KubeModel> {
       watchGeneration += 1
     }
     for await snapshot in await store.updates() {
-      apply(snapshot, filter: session.selection.filter)
+      apply(
+        items: snapshot.items, isLoaded: snapshot.isLoaded, failedLoading: snapshot.failedLoading,
+        filter: session.selection.filter)
     }
   }
 
-  func apply(_ snapshot: KubeStoreSnapshot<T>, filter: NamespaceFilter) {
-    rows = filter.filter(snapshot.items).map { ResourceRow(object: $0) }
-    isLoaded = snapshot.isLoaded
-    failedLoading = snapshot.failedLoading
+  func apply(items: [T], isLoaded: Bool, failedLoading: Bool, filter: NamespaceFilter) {
+    rows = filter.filter(items).map { ResourceRow(object: $0) }
+    self.isLoaded = isLoaded
+    self.failedLoading = failedLoading
   }
 }

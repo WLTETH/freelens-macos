@@ -113,7 +113,7 @@ public struct ResourceLink: Hashable, Sendable {
     for prefix in ["/apis", "/api"] {
       let link = ResourceLink(
         apiPrefix: prefix, group: group, version: version, plural: plural, namespace: namespace, name: name)
-      if resources.contains(where: link.matches) { return link }
+      if resources.contains(where: { $0.apiPrefix == prefix && link.matches($0) }) { return link }
     }
     return ResourceLink(
       apiPrefix: "/apis", group: group, version: version, plural: plural, namespace: namespace, name: name)
