@@ -12,15 +12,18 @@ public struct ObjectMenuItem: Identifiable {
   public var systemImage: String
   public var role: ButtonRole?
   public var action: @MainActor () -> Void
+  /// The items of a submenu. When there are any, the item opens them instead of running `action`.
+  public var children: [ObjectMenuItem]
 
   public init(
-    id: String, title: String, systemImage: String, role: ButtonRole? = nil,
-    action: @escaping @MainActor () -> Void
+    id: String, title: String, systemImage: String, role: ButtonRole? = nil, children: [ObjectMenuItem] = [],
+    action: @escaping @MainActor () -> Void = {}
   ) {
     self.id = id
     self.title = title
     self.systemImage = systemImage
     self.role = role
+    self.children = children
     self.action = action
   }
 }
@@ -201,10 +204,19 @@ public struct ObjectMenu: View {
       .disabled(items.isEmpty)
     case .toolbar:
       ForEach(items) { item in
-        Button(role: item.role, action: item.action) {
-          Label(item.title, systemImage: item.systemImage)
+        if item.children.isEmpty {
+          Button(role: item.role, action: item.action) {
+            Label(item.title, systemImage: item.systemImage)
+          }
+          .help(item.title)
+        } else {
+          Menu {
+            ObjectMenuButtons(items: item.children)
+          } label: {
+            Label(item.title, systemImage: item.systemImage)
+          }
+          .help(item.title)
         }
-        .help(item.title)
       }
     }
   }
@@ -220,8 +232,16 @@ public struct ObjectMenuButtons: View {
 
   public var body: some View {
     ForEach(items) { item in
-      Button(role: item.role, action: item.action) {
-        Label(item.title, systemImage: item.systemImage)
+      if item.children.isEmpty {
+        Button(role: item.role, action: item.action) {
+          Label(item.title, systemImage: item.systemImage)
+        }
+      } else {
+        Menu {
+          ObjectMenuButtons(items: item.children)
+        } label: {
+          Label(item.title, systemImage: item.systemImage)
+        }
       }
     }
   }

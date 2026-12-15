@@ -139,8 +139,8 @@ enum PodsResources {
   // MARK: Menu
 
   /// The items of the menu of a pod: Attach to Pod, Shell and Logs, which open in the dock. An item
-  /// shows once the dock sets its action. A pod with one container has one item for each action, a
-  /// pod with more has one for each container, the default one marked.
+  /// shows once the dock sets its action. A pod with one container has a plain item for each action,
+  /// a pod with more has a submenu of its containers, the default one marked (`PodMenuItem`).
   static func menuItems(_ pod: Pod, context: ResourceContext) -> [ObjectMenuItem] {
     let actions = context.actions
     let reference = ResourceObjectRef(pod, clusterId: context.clusterId)
@@ -154,20 +154,27 @@ enum PodsResources {
       _ id: String, _ title: String, image: String, containers: [ContainerWithType],
       action: (@MainActor (ResourceObjectRef, String?) -> Void)?
     ) {
-      guard let action else { return }
+      guard let action, let first = containers.first else { return }
       let defaultName = PodDisplay.defaultContainer(in: containers, name: \.name, annotations: annotations)?.name
-      for container in containers {
-        let suffix =
-          containers.count > 1 ? ": \(container.name)\(container.name == defaultName ? " (default)" : "")" : ""
-        items.append(
-          ObjectMenuItem(id: "\(id):\(container.name)", title: title + suffix, systemImage: image) {
-            context.hideDetails()
-            action(reference, container.name)
-          })
+      func run(_ name: String) -> @MainActor () -> Void {
+        {
+          context.hideDetails()
+          action(reference, name)
+        }
       }
+      if containers.count == 1 {
+        items.append(ObjectMenuItem(id: "\(id):\(first.name)", title: title, systemImage: image, action: run(first.name)))
+        return
+      }
+      let children = containers.map { container in
+        ObjectMenuItem(
+          id: "\(id):\(container.name)",
+          title: container.name + (container.name == defaultName ? " (default)" : ""), systemImage: image,
+          action: run(container.name))
+      }
+      items.append(ObjectMenuItem(id: id, title: title, systemImage: image, children: children))
     }
-    add(
-      "pod-attach-menu", "Attach to Pod", image: "link", containers: runningContainers, action: actions.attach)
+    add("pod-attach-menu", "Attach to Pod", image: "link", containers: runningContainers, action: actions.attach)
     add("pod-shell-menu", "Shell", image: "terminal", containers: runningContainers, action: actions.shell)
     add("pod-logs-menu", "Logs", image: "text.alignleft", containers: all, action: actions.logs)
     return items

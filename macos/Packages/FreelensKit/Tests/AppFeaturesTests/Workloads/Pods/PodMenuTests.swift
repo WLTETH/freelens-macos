@@ -47,19 +47,19 @@ import Testing
     #expect(titles == ["Attach to Pod", "Shell", "Logs", "Delete", "Force Delete"])
   }
 
-  @Test func offersAnItemPerContainerAndMarksTheDefault() {
+  @Test func offersASubmenuOfContainersAndMarksTheDefault() {
     let context = context()
     context.actions.logs = { _, _ in }
     context.actions.shell = { _, _ in }
     context.actions.attach = { _, _ in }
     let items = PodsResources.menuItems(twoContainerPod(), context: context)
+    #expect(items.map(\.title) == ["Attach to Pod", "Shell", "Logs"])
     // Shell and attach take running containers; logs takes all of them.
-    #expect(
-      items.map(\.title) == [
-        "Attach to Pod: app", "Attach to Pod: side (default)", "Shell: app", "Shell: side (default)", "Logs: app",
-        "Logs: side (default)", "Logs: stopped",
-      ])
-    #expect(Set(items.map(\.id)).count == items.count)
+    #expect(items[0].children.map(\.title) == ["app", "side (default)"])
+    #expect(items[1].children.map(\.title) == ["app", "side (default)"])
+    #expect(items[2].children.map(\.title) == ["app", "side (default)", "stopped"])
+    let ids = items.flatMap(\.children).map(\.id)
+    #expect(Set(ids).count == ids.count)
   }
 
   @Test func leavesOutShellAndAttachForAPodWithNoRunningContainer() {
@@ -77,7 +77,7 @@ import Testing
     var called: [(String, String?)] = []
     context.actions.logs = { reference, container in called.append((reference.name, container)) }
     context.session.detailsLink = "/api/v1/namespaces/default/pods/web"
-    let item = PodsResources.menuItems(twoContainerPod(), context: context).first { $0.id == "pod-logs-menu:stopped" }
+    let item = PodsResources.menuItems(twoContainerPod(), context: context).first?.children.first { $0.id == "pod-logs-menu:stopped" }
     item?.action()
     #expect(called.count == 1)
     #expect(called.first?.0 == "web")
