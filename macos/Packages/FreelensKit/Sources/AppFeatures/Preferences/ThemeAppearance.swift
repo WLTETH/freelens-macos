@@ -4,6 +4,7 @@
  */
 
 import AppKit
+import SwiftUI
 
 /// Applies the theme variant of the preferences to the whole app. `NSApp.appearance` reaches every
 /// window, sheet, alert and menu; `System` clears it, so that the windows follow macOS.
@@ -34,5 +35,33 @@ public enum ThemeAppearance {
 
   public static func store(_ variant: ThemeVariant, in defaults: UserDefaults = .standard) {
     defaults.set(variant.rawValue, forKey: defaultsKey)
+  }
+}
+
+extension PreferencesModel {
+  /// The accent of the dark or the light theme as Electron applies it: the color the user chose
+  /// for that variant, otherwise the accent of the theme (`active.injectable.ts`).
+  public func accentColor(isDark: Bool) -> String {
+    let chosen = isDark ? preferences.accentColorDark : preferences.accentColorLight
+    if let chosen, !chosen.isEmpty { return chosen }
+    let variant: TerminalThemeVariant = isDark ? .dark : .light
+    return themes.theme(named: preferences.theme).colors(for: variant)?.primary ?? "#3d90ce"
+  }
+}
+
+/// Tints a window with the accent of the variant it shows, which `System` takes from macOS.
+public struct ThemeAccentModifier: ViewModifier {
+  let model: PreferencesModel
+  @Environment(\.colorScheme) private var colorScheme
+
+  public func body(content: Content) -> some View {
+    content.tint(HexColor.color(model.accentColor(isDark: colorScheme == .dark)))
+  }
+}
+
+extension View {
+  /// Applies the accent of the preferences to the selection, toggles and buttons of the view.
+  public func themeAccent(_ model: PreferencesModel) -> some View {
+    modifier(ThemeAccentModifier(model: model))
   }
 }

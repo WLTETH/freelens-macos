@@ -17,6 +17,7 @@ struct FreelensApp: App {
   var body: some Scene {
     WindowGroup("Freelens", id: AppShell.windowID) {
       AppShellView(model: delegate.shell.model)
+        .themeAccent(delegate.shell.preferences)
         .registersWindowOpener(delegate.shell.windowOpener, windowID: AppShell.windowID)
         .onOpenURL { delegate.shell.navigation.deepLinks.open($0) }
         // A `freelens://` link goes to the window that is open, as in Electron: it never adds a second.
@@ -27,6 +28,7 @@ struct FreelensApp: App {
     }
     Settings {
       PreferencesView(model: delegate.shell.preferences)
+        .themeAccent(delegate.shell.preferences)
     }
     FreelensMenuBarExtra(
       model: delegate.shell.trayMenu, opener: delegate.shell.windowOpener, windowID: AppShell.windowID,

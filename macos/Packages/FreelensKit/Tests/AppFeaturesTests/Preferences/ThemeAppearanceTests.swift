@@ -45,3 +45,25 @@ import Testing
     #expect(published == [.dark, .light, .system])
   }
 }
+
+@MainActor
+@Suite struct ThemeAccentTests {
+  func model(_ preferences: JSONValue) async -> PreferencesModel {
+    let messaging = FakeMessaging()
+    messaging.answer(
+      "core-persistent-storage-state lens-user-store",
+      with: ["callWasSuccessful": true, "response": ["preferences": preferences]])
+    let model = PreferencesModel(defaults: testDefaults)
+    await model.connect(to: messaging)
+    return model
+  }
+
+  @Test func theChoiceOfAVariantWinsAndTheOtherKeepsTheAccentOfTheTheme() async {
+    let model = await model(["accentColorDark": "#ff0000", "accentColorLight": "#00ff00"])
+    #expect(model.accentColor(isDark: true) == "#ff0000")
+    #expect(model.accentColor(isDark: false) == "#00ff00")
+    model.change(.accentColorDark(nil))
+    #expect(model.accentColor(isDark: true) == model.themes.theme(named: model.preferences.theme).colors(for: .dark)?.primary)
+    #expect(model.accentColor(isDark: false) == "#00ff00")
+  }
+}
