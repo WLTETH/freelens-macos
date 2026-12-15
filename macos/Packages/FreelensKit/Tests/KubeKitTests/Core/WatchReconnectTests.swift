@@ -162,4 +162,44 @@ import Testing
     #expect(asked.withLock { $0 }.first == .milliseconds(4_375))
     #expect(asked.withLock { $0 }.count == 3)
   }
+
+  @Test func reportsEveryChangeOfTheReachability() async throws {
+    let answers = Mutex(false)
+    let changes = Mutex<[Bool]>([])
+    let reconnect = SharedWatchReconnect(
+      probe: { answers.withLock { $0 } }, sleep: Self.quick(), random: { 0 },
+      onUnreachableChange: { value in changes.withLock { $0.append(value) } })
+
+    let waiting = Task { try await reconnect.wait(failures: 1) }
+    #expect(await eventually { changes.withLock { $0 } == [true] })
+
+    // Further failed probes change nothing; the answer that releases the watch does.
+    try await Task.sleep(for: .milliseconds(100))
+    answers.withLock { $0 = true }
+    try await waiting.value
+    #expect(changes.withLock { $0 } == [true, false])
+  }
+
+  @Test func probesTheVersionOfTheCluster() async throws {
+    func reachable(_ send: @escaping StubTransport.Send) async -> (Bool, [String]) {
+      let transport = StubTransport(send: send)
+      let answered = await KubeClient(transport: transport).isReachable()
+      return (answered, transport.requests.map(\.path))
+    }
+
+    let (forbidden, paths) = await reachable { _ in KubeResponse(status: 403, body: Data()) }
+    #expect(forbidden)
+    #expect(paths == ["/api-kube/version"])
+    #expect(await reachable { _ in KubeResponse(status: 200, body: Data()) }.0)
+    #expect(await !reachable { _ in KubeResponse(status: 500, body: Data()) }.0)
+    #expect(await !reachable { _ in throw URLError(.cannotConnectToHost) }.0)
+  }
+
+  @Test func countsAProbeWithoutAnAnswerAsNone() async {
+    let transport = StubTransport(send: { _ in
+      try await Task.sleep(for: .seconds(600))
+      return KubeResponse(status: 200, body: Data())
+    })
+    #expect(await !KubeClient(transport: transport).isReachable(timeout: .milliseconds(50)))
+  }
 }

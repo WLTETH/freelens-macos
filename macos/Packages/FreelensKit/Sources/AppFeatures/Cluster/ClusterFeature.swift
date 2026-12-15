@@ -15,20 +15,28 @@ import SwiftUI
 @MainActor
 public final class ClusterFeature {
   public let frame: ClusterFrameModel
+  /// The pages of the kinds of objects, and the actions other features add to their menus.
+  public let resources: ClusterResources
   private let shell: ShellModel
 
   public init(shell: ShellModel, defaults: UserDefaults = .standard) {
     self.shell = shell
     frame = ClusterFrameModel(defaults: defaults)
+    resources = ClusterResources(notifications: shell.notifications, defaults: defaults)
   }
 
   /// Puts the pages and the sidebar of a cluster in the shell. This feature comes before the others:
   /// it shows the status of a cluster that is not ready, and it leaves the pages of a ready
   /// cluster to the features that show them.
   public func install() {
-    shell.pageProviders.insert(ClusterPageProvider(frame: frame), at: 0)
+    shell.pageProviders.insert(ClusterPageProvider(frame: frame, resources: resources), at: 0)
     frame.openEntitySettings = { [weak shell] id, tab in
       shell?.navigator.navigate(to: .entitySettings(entityId: id, tab: tab))
+    }
+    frame.openObject = { [frame, resources] target, clusterId in
+      guard let session = frame.session(for: clusterId) else { return }
+      let link = target.selfLink ?? resources.link(of: target, in: session)?.path
+      if let link { session.detailsLink = session.detailsLink == link ? nil : link }
     }
     frame.attach(to: shell)
     shell.builtInClusterSidebarItems = { [frame, weak shell] clusterId in
@@ -39,6 +47,7 @@ public final class ClusterFeature {
   /// The sidecar is ready. `proxy` carries the requests to the API of the clusters.
   public func connect(messaging: any ShellMessaging, proxy: ProxyClient?) {
     frame.connect(messaging: messaging, proxy: proxy)
+    Task { [resources] in await resources.connect(to: messaging) }
   }
 
   public func disconnect() {
@@ -51,14 +60,40 @@ public final class ClusterFeature {
 @MainActor
 struct ClusterPageProvider: ShellPageProvider {
   let frame: ClusterFrameModel
+  let resources: ClusterResources
 
   func content(for route: ShellRoute, model: ShellModel) -> AnyView? {
     guard let clusterId = route.clusterId else { return nil }
     guard frame.isReady(clusterId) else {
       return AnyView(ClusterStatusView(frame: frame, clusterId: clusterId))
     }
-    guard frame.page(for: route) == ClusterSidebarMenu.overviewPath else { return nil }
-    return AnyView(ClusterOverviewView(frame: frame, clusterId: clusterId).id(clusterId))
+    guard let page = frame.page(for: route) else { return nil }
+    let session = frame.session(for: clusterId)
+    let context = session.map { session in
+      ResourceContext(clusterId: clusterId, page: page, session: session, frame: frame, resources: resources) {
+        [weak model] path in
+        model?.navigator.navigate(toClusterPage: path, in: clusterId)
+      }
+    }
+    if page == ClusterSidebarMenu.overviewPath {
+      let overview = ClusterOverviewView(frame: frame, clusterId: clusterId)
+      guard let context else { return AnyView(overview.id(clusterId)) }
+      // The warnings open the details of their objects over the overview.
+      return host(AnyView(overview.id(page)), context: context)
+    }
+    // A page of an extension is the extension's own, even at a path a feature also has.
+    if case .extensionPage = route { return nil }
+    guard let context, let resourcePage = resources.page(for: page) else { return nil }
+    return host(AnyView(resourcePage.content(context).id(resourcePage.path)), context: context)
+  }
+
+  /// The page in the frame that shows the details panel. The frame stays while the user moves
+  /// between the pages of the cluster, so that it closes the details on the way; a new session, after
+  /// the sidecar connects again, starts it again with its stores.
+  private func host(_ content: AnyView, context: ResourceContext) -> AnyView {
+    AnyView(
+      ResourcePageHost(context: context, content: content)
+        .id(ResourcePageID(clusterId: context.clusterId, session: ObjectIdentifier(context.session))))
   }
 
   func sidebar(for route: ShellRoute, model: ShellModel) -> AnyView? {
@@ -80,6 +115,12 @@ struct ClusterPageProvider: ShellPageProvider {
       savedOrder: frame.savedMenuOrder
     ) { path in model.navigator.navigate(toClusterPage: path, in: clusterId) }
   }
+}
+
+/// The identity of a page of resources: its cluster and the session that it watches the stores of.
+struct ResourcePageID: Hashable {
+  let clusterId: String
+  let session: ObjectIdentifier
 }
 
 extension ClusterFrameModel {

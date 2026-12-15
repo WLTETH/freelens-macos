@@ -178,6 +178,31 @@ public struct KubeClient: Sendable {
     return KubeList(items: items, resourceVersion: page.metadata?.resourceVersion)
   }
 
+  // MARK: Reachability
+
+  /// Whether the cluster answers, as the probe of `watchReconnectInjectable` asks it: `GET /version`
+  /// through the proxy, which answers 500 itself when it cannot reach the cluster. Any other answer
+  /// of the API server, a 403 included, means it is up. A failed request, or no answer within
+  /// `timeout`, counts as none.
+  public func isReachable(timeout: Duration = .seconds(5)) async -> Bool {
+    let transport = transport
+    return await withTaskGroup(of: Bool.self) { group in
+      group.addTask {
+        guard let response = try? await transport.send(KubeRequest(path: Self.apiBase + "/version")) else {
+          return false
+        }
+        return response.status < 500
+      }
+      group.addTask {
+        try? await Task.sleep(for: timeout)
+        return false
+      }
+      let answered = await group.next() ?? false
+      group.cancelAll()
+      return answered
+    }
+  }
+
   // MARK: Get and patch
 
   public func get<T: KubeObject>(
