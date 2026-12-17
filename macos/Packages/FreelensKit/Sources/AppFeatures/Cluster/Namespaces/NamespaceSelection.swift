@@ -128,6 +128,13 @@ public final class NamespaceSelection {
     return didToggle
   }
 
+  /// Drops `namespaces` from what the user picked, as the namespace store does when it deletes one
+  /// (`clearSelected`). Nothing changes while the user picked nothing.
+  public func clearSelected(_ namespaces: [String]) {
+    guard let stored else { return }
+    store(stored.filter { !namespaces.contains($0) })
+  }
+
   private func store(_ namespaces: [String]) {
     stored = namespaces
     defaults.set(namespaces, forKey: Self.key(clusterId))

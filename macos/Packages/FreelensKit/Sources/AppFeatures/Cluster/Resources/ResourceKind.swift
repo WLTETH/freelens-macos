@@ -33,13 +33,20 @@ public struct ResourceKind<T: KubeModel> {
   public var isRemovable: Bool
   /// Shows the events of the object at the end of its details.
   public var showsEvents: Bool
+  /// Runs after a plain delete of an object, from its menu or from the list, such as the namespace
+  /// store dropping the namespace from the selected ones (`remove` of a store).
+  public var didDelete: (@MainActor (T, ClusterSession) -> Void)?
+  /// Deletes an object that the list removes with the other selected rows, when the kind does more
+  /// than a plain delete (`removeItems` of a store). It does the whole delete.
+  public var removeRow: (@MainActor (T, ClusterSession) async throws -> Void)?
 
   public init(
     _ type: T.Type = T.self, resource: KubeResource = T.resource, storeOptions: KubeObjectStore<T>.Options = .init(),
     storeOrder: (@Sendable (T, T) -> Bool)? = nil, details: ((T, ResourceContext) -> AnyView)? = nil,
     menuItems: ((T, ResourceContext) -> [ObjectMenuItem])? = nil,
     deletable: ((T) -> DeletableObject)? = nil, isEditable: Bool = true, isRemovable: Bool = true,
-    showsEvents: Bool = true
+    showsEvents: Bool = true, didDelete: (@MainActor (T, ClusterSession) -> Void)? = nil,
+    removeRow: (@MainActor (T, ClusterSession) async throws -> Void)? = nil
   ) {
     self.resource = resource
     self.storeOptions = storeOptions
@@ -50,6 +57,8 @@ public struct ResourceKind<T: KubeModel> {
     self.isEditable = isEditable
     self.isRemovable = isRemovable
     self.showsEvents = showsEvents
+    self.didDelete = didDelete
+    self.removeRow = removeRow
   }
 
   /// The store of the kind in a session, the same one for every page.
@@ -66,8 +75,9 @@ public struct ResourceKind<T: KubeModel> {
       isRemovable: isRemovable, confirm: context.confirm, extraItems: menuItems?(object, context) ?? [],
       hideDetails: { context.hideDetails() },
       onEdit: { edit?(reference) },
-      onDelete: { [resource] mode in
+      onDelete: { [resource, didDelete] mode in
         try await ResourceDelete.delete(object, resource: resource, mode: mode, client: context.session.client)
+        if mode == .delete { didDelete?(object, context.session) }
       })
   }
 }
