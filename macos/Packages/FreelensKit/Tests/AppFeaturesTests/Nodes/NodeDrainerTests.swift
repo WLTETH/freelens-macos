@@ -80,6 +80,9 @@ private final class DrainCluster: Sendable {
             ? (200, #"{"resources":[{"name":"pods/eviction","kind":"Eviction","group":"policy","version":"v1"}]}"#)
             : (200, #"{"resources":[{"name":"pods","kind":"Pod"}]}"#)
         case ("GET", _) where path.hasPrefix("/apis/apps/v1/namespaces/default/daemonsets/"):
+          if path.hasSuffix("/forbidden") {
+            return (403, #"{"kind":"Status","code":403,"message":"daemonsets.apps is forbidden"}"#)
+          }
           return path.hasSuffix("/missing")
             ? (404, #"{"kind":"Status","code":404,"message":"daemonsets.apps \"missing\" not found"}"#)
             : (200, #"{"metadata":{"name":"ds"}}"#)
@@ -223,14 +226,22 @@ private final class DrainCluster: Sendable {
     #expect(log.lines.contains { $0.isError && $0.text == "WARNING: ignoring DaemonSet-managed Pods: default/ds-pod" })
   }
 
-  @Test func failsWhenTheDaemonSetOfAPodIsMissing() async throws {
+  @Test func deletesAPodWhoseDaemonSetIsMissingWithAWarning() async throws {
     let cluster = DrainCluster(pods: [DrainCluster.pod("orphan", owner: ("DaemonSet", "missing"))])
+    let log = DrainLog()
+    try await cluster.drainer.drain(node: "n1") { log.append($0) }
+    #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.count == 1)
+    #expect(log.lines.contains { $0.isError && $0.text.hasPrefix("WARNING: ") && $0.text.contains("not found") })
+    #expect(cluster.annotation == nil)
+  }
+
+  @Test func failsWhenTheDaemonSetCannotBeRead() async throws {
+    let cluster = DrainCluster(pods: [DrainCluster.pod("orphan", owner: ("DaemonSet", "forbidden"))])
     do {
       try await cluster.drainer.drain(node: "n1") { _ in }
       Issue.record("The drain did not fail.")
     } catch let error as NodeDrainError {
       #expect(error.description.hasPrefix("error: unable to drain node \"n1\", aborting command..."))
-      #expect(error.description.contains("not found"))
     }
     #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.isEmpty)
     #expect(cluster.annotation == nil)

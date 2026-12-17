@@ -234,6 +234,8 @@ struct NodeDrainer: Sendable {
         _ = try await client.get(
           DaemonSet.self, resource: DaemonSet.resource, name: controller.name, namespace: pod.namespace)
       } catch let error as KubeError {
+        // An orphaned pod is removed with a warning, as `--force` does.
+        if error.code == 404 { return .delete(warning: message(error)) }
         return .error(message(error))
       }
       return .skip(warning: daemonSetWarning)
