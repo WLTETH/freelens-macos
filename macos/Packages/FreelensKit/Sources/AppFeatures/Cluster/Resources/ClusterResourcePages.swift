@@ -13,6 +13,7 @@ enum ClusterResourcePages {
       ConfigResources.registrations,
       PodsResources.registrations,
       WorkloadsResources.registrations,
+      NetworkResources.registrations,
     ]
   }
 }
