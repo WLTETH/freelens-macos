@@ -13,7 +13,7 @@ import SwiftUI
 /// binding (`RoleBindingDetails`).
 @MainActor
 enum RoleBindingsResources {
-  static let path = "/rolebindings"
+  static let path = "/role-bindings"
 
   static var registrations: [ClusterResourceRegistration] {
     [.list(path, list)]
@@ -65,7 +65,7 @@ enum RoleBindingsResources {
 /// a binding.
 @MainActor
 enum ClusterRoleBindingsResources {
-  static let path = "/clusterrolebindings"
+  static let path = "/cluster-role-bindings"
 
   static var registrations: [ClusterResourceRegistration] {
     [.list(path, list)]
