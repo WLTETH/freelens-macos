@@ -20,6 +20,7 @@ enum ClusterResourcePages {
       NodesResources.registrations,
       AccessControlResources.registrations,
       CustomResourcesResources.registrations,
+      HelmResources.registrations,
     ]
   }
 }
