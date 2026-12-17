@@ -26,14 +26,36 @@ public struct ServicePort: Codable, Sendable, Equatable {
   }
 }
 
+/// `PortStatus`: the state of one port of a load balancer.
+public struct PortStatus: Codable, Sendable, Equatable {
+  public var port: Int?
+  public var protocolName: String?
+  public var error: String?
+
+  private enum CodingKeys: String, CodingKey {
+    case port, error
+    case protocolName = "protocol"
+  }
+}
+
 public struct LoadBalancerIngress: Codable, Sendable, Equatable {
   public var ip: String?
   public var hostname: String?
   public var ipMode: String?
+  public var ports: [PortStatus]?
 }
 
 public struct LoadBalancerStatus: Codable, Sendable, Equatable {
   public var ingress: [LoadBalancerIngress]?
+  public var conditions: [KubeCondition]?
+}
+
+public struct SessionAffinityConfig: Codable, Sendable, Equatable {
+  public struct ClientIP: Codable, Sendable, Equatable {
+    public var timeoutSeconds: Int?
+  }
+
+  public var clientIP: ClientIP?
 }
 
 public struct ServiceSpec: Codable, Sendable, Equatable {
@@ -56,6 +78,8 @@ public struct ServiceSpec: Codable, Sendable, Equatable {
   public var allocateLoadBalancerNodePorts: Bool?
   public var loadBalancerClass: String?
   public var trafficDistribution: String?
+  public var sessionAffinityConfig: SessionAffinityConfig?
+  public var topologyKeys: [String]?
 }
 
 public struct ServiceStatus: Codable, Sendable, Equatable {
