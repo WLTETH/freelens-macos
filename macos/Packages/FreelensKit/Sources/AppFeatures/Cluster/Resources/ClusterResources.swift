@@ -21,6 +21,8 @@ public final class ClusterResources {
   public let confirm: ConfirmPresenter
   /// Where the details and dialogs of the kinds show the result of an action.
   public let notifications: NotificationStore?
+  /// The port forwards of the clusters: their stores, the dialog and the notifications.
+  let portForwards: PortForwardService
   /// The control channel of the sidecar once it is connected, for the kinds that ask main to work.
   public private(set) var messaging: (any ShellMessaging)?
   /// `lens-user-store`, for the hidden columns and the linked search.
@@ -37,13 +39,16 @@ public final class ClusterResources {
   init(registrations: [ClusterResourceRegistration], notifications: NotificationStore?, defaults: UserDefaults) {
     confirm = ConfirmPresenter(notifications: notifications)
     self.notifications = notifications
+    portForwards = PortForwardService(notifications: notifications)
     tableSettings = ResourceTableSettings(defaults: defaults)
     pages = registrations.flatMap(\.pages)
     kinds = registrations.flatMap(\.kinds)
+    actions.portForward = { [portForwards] object, port in portForwards.openDialog(for: object, port: port) }
   }
 
   func connect(to messaging: any ShellMessaging) async {
     self.messaging = messaging
+    portForwards.messaging = messaging
     await userStore.connect(to: messaging)
   }
 
@@ -116,6 +121,7 @@ struct ResourcePageHost: View {
         }
       }
       .confirmDialog(context.confirm)
+      .portForwardHost(context)
       .onChange(of: context.page) {
         session.detailsLink = nil
       }

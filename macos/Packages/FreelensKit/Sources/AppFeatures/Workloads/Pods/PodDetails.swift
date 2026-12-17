@@ -390,8 +390,8 @@ struct PodLastState: View {
   }
 }
 
-/// A port of a container and the button that forwards it (`PodContainerPort`). The button shows once
-/// the port forward dialog sets its action.
+/// A port of a container and the button that forwards it (`PodContainerPort`). A click on the port
+/// forwards it and opens it in the browser; the button shows the state of the forward.
 struct PodContainerPortRow: View {
   let pod: Pod
   let port: ContainerPort
@@ -405,15 +405,10 @@ struct PodContainerPortRow: View {
   }
 
   var body: some View {
-    HStack {
-      Text(Self.text(port))
-      if let forward = context.actions.portForward {
-        Button("Forward...") {
-          forward(ResourceObjectRef(pod, clusterId: context.clusterId), port.containerPort)
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
-      }
-    }
+    PortForwardPortRow(
+      text: Self.text(port),
+      target: PortForwardTarget(
+        kind: "pod", namespace: pod.namespace ?? "", name: pod.name, port: port.containerPort, portName: port.name),
+      context: context, refresh: pod.metadata.resourceVersion)
   }
 }

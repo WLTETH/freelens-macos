@@ -260,23 +260,23 @@ struct ServiceDetailsSection: View {
 }
 
 /// A port of a service and the button that forwards it (`ServicePortComponent`). A service without a
-/// selector has nothing to forward to, so its ports are plain text. The button shows once the port
-/// forward dialog sets its action; the state of an existing forward belongs to that dialog.
+/// selector has nothing to forward to, so its ports are plain text. A click on the port forwards it and
+/// opens it in the browser; the button shows the state of the forward.
 struct ServicePortRow: View {
   let service: Service
   let port: ServicePort
   let context: ResourceContext
 
   var body: some View {
-    HStack {
+    if service.selector.isEmpty {
       Text(ServiceLogic.portText(port))
-      if !service.selector.isEmpty, let forward = context.actions.portForward {
-        Button("Forward...") {
-          forward(ResourceObjectRef(service, clusterId: context.clusterId), port.port)
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.small)
-      }
+    } else {
+      PortForwardPortRow(
+        text: ServiceLogic.portText(port),
+        target: PortForwardTarget(
+          kind: "service", namespace: service.namespace ?? "", name: service.name, port: port.port,
+          portName: port.name),
+        context: context, refresh: service.metadata.resourceVersion)
     }
   }
 }
