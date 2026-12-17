@@ -7,6 +7,7 @@ import DesignSystem
 import Foundation
 import KubeKit
 import Observation
+import SidecarClient
 import SwiftUI
 
 /// SwiftUI has its own `Namespace`.
@@ -42,7 +43,8 @@ enum NamespacesResources {
       KubeNamespace.self,
       details: { namespace, context in AnyView(NamespaceDetailsSection(namespace: namespace, context: context)) },
       didDelete: { namespace, session in session.selection.clearSelected([namespace.name]) },
-      removeRow: { namespace, session in try await remove(namespace, session: session) })
+      removeRow: { namespace, session in try await remove(namespace, session: session) },
+      staticItems: { session in accessibleNamespaces(of: session) })
   }
 
   static var list: ResourceList<KubeNamespace> {
@@ -97,6 +99,21 @@ enum NamespacesResources {
     case "active": .ok
     case "terminating", "finalizing": .terminated
     default: nil
+    }
+  }
+
+  /// `getDummyNamespace`: the namespaces the user limited the cluster to, which the list shows
+  /// instead of asking the cluster, as `loadItems` of the namespace store does. `nil` when none.
+  static func accessibleNamespaces(of session: ClusterSession) -> [KubeNamespace]? {
+    let names = session.selection.accessibleNamespaces
+    guard !names.isEmpty else { return nil }
+    return names.compactMap { name in
+      let metadata: JSONValue = [
+        "name": .string(name), "uid": .string(name), "resourceVersion": "",
+        "selfLink": .string("/api/v1/namespaces/\(name)"),
+      ]
+      let object = JSONValue.object(["kind": "Namespace", "apiVersion": "v1", "metadata": metadata])
+      return (try? object.serialized()).flatMap { try? JSONDecoder().decode(KubeNamespace.self, from: $0) }
     }
   }
 

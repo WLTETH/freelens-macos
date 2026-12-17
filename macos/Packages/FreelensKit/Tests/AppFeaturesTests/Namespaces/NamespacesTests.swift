@@ -153,4 +153,21 @@ import Testing
     selection.clearSelected(["team"])
     #expect(selection.selectedNamespaces == ["default"])
   }
+
+  @Test func aClusterLimitedToNamespacesListsThemWithoutAskingTheCluster() async throws {
+    let transport = RecordingTransport()
+    let session = ResourceKitFixtures.session(transport: transport, namespaces: ["dev", "ops"])
+    let items = try #require(NamespacesResources.accessibleNamespaces(of: session))
+    #expect(items.map(\.name) == ["dev", "ops"])
+    #expect(Set(items.map(\.id)).count == 2)
+    #expect(items[0].selfLink == "/api/v1/namespaces/dev")
+    let model = ResourceListModel<KubeNamespace>()
+    let task = Task { await model.run(store: session.namespaces, session: session, staticItems: items) }
+    await waitUntil { model.isLoaded }
+    #expect(model.rows.map(\.object.name) == ["dev", "ops"])
+    task.cancel()
+    #expect(transport.requests.isEmpty)
+    session.selection.accessibleNamespaces = []
+    #expect(NamespacesResources.accessibleNamespaces(of: session) == nil)
+  }
 }

@@ -130,7 +130,8 @@ struct ResourceListPage<T: KubeModel>: View {
       }
     }
     .task(id: context.clusterId) {
-      await model.run(store: list.kind.store(in: session), session: session)
+      await model.run(
+        store: list.kind.store(in: session), session: session, staticItems: list.kind.staticItems?(session))
     }
   }
 
@@ -307,7 +308,12 @@ final class ResourceListModel<T: KubeModel> {
   }
 
   /// Watches the store and shows the objects of the selected namespaces, until the task ends.
-  func run(store: KubeObjectStore<T>, session: ClusterSession) async {
+  func run(store: KubeObjectStore<T>, session: ClusterSession, staticItems: [T]? = nil) async {
+    if let staticItems {
+      apply(items: staticItems, isLoaded: true, failedLoading: false, filter: NamespaceFilter())
+      while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+      return
+    }
     let watch = session.stores.watch(store)
     self.watch = watch
     watchGeneration += 1

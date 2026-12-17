@@ -39,6 +39,9 @@ public struct ResourceKind<T: KubeModel> {
   /// Deletes an object that the list removes with the other selected rows, when the kind does more
   /// than a plain delete (`removeItems` of a store). It does the whole delete.
   public var removeRow: (@MainActor (T, ClusterSession) async throws -> Void)?
+  /// The objects a list shows without listing them from the cluster, for a session that has them
+  /// already (the namespaces the user limited the cluster to). `nil` lists the kind as usual.
+  public var staticItems: (@MainActor (ClusterSession) -> [T]?)?
 
   public init(
     _ type: T.Type = T.self, resource: KubeResource = T.resource, storeOptions: KubeObjectStore<T>.Options = .init(),
@@ -46,7 +49,8 @@ public struct ResourceKind<T: KubeModel> {
     menuItems: ((T, ResourceContext) -> [ObjectMenuItem])? = nil,
     deletable: ((T) -> DeletableObject)? = nil, isEditable: Bool = true, isRemovable: Bool = true,
     showsEvents: Bool = true, didDelete: (@MainActor (T, ClusterSession) -> Void)? = nil,
-    removeRow: (@MainActor (T, ClusterSession) async throws -> Void)? = nil
+    removeRow: (@MainActor (T, ClusterSession) async throws -> Void)? = nil,
+    staticItems: (@MainActor (ClusterSession) -> [T]?)? = nil
   ) {
     self.resource = resource
     self.storeOptions = storeOptions
@@ -59,6 +63,7 @@ public struct ResourceKind<T: KubeModel> {
     self.showsEvents = showsEvents
     self.didDelete = didDelete
     self.removeRow = removeRow
+    self.staticItems = staticItems
   }
 
   /// The store of the kind in a session, the same one for every page.
