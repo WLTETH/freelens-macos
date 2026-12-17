@@ -38,8 +38,8 @@ final class PortForwardService {
   @ObservationIgnored var messaging: (any ShellMessaging)?
   /// Opens a link in the browser of the user. `false` says it failed.
   @ObservationIgnored var openURL: @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }
-  @ObservationIgnored private let makeBackend: @MainActor (ClusterSession) -> any PortForwardBackend
-  @ObservationIgnored private let makePersistence: @MainActor (String, (any ShellMessaging)?) -> any PortForwardPersistence
+  @ObservationIgnored var makeBackend: @MainActor (ClusterSession) -> any PortForwardBackend
+  @ObservationIgnored var makePersistence: @MainActor (String, (any ShellMessaging)?) -> any PortForwardPersistence
   @ObservationIgnored private var entries: [String: Entry] = [:]
 
   private static let logger = Logger(subsystem: "app.freelens", category: "PortForward")
