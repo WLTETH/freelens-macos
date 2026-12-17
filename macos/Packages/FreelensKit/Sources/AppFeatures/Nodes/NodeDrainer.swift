@@ -325,11 +325,12 @@ struct NodeDrainer: Sendable {
           try await sleep(retryInterval)
           continue
         }
-        // Creating evictions in a terminating namespace is forbidden.
-        if pod.metadata.deletionTimestamp != nil, error.code == 403,
-          Self.message(error).contains("because it is being terminated")
-        {
-          return nil
+        // Creating evictions in a terminating namespace is forbidden. A pod that is deleting already is waited
+        // for below; any other pod is tried again, as the namespace removes it soon.
+        if error.code == 403, Self.message(error).contains("because it is being terminated") {
+          if pod.metadata.deletionTimestamp != nil { break }
+          try await sleep(retryInterval)
+          continue
         }
         return "error when evicting \(label): \(Self.message(error))"
       }

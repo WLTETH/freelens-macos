@@ -28,6 +28,7 @@ private final class DrainCluster: Sendable {
     var pods: [String: String] = [:]
     var gone: Set<String> = []
     var evictionSupported = true
+    var terminatingNamespace = false
   }
 
   final class Box: Sendable {
@@ -49,11 +50,14 @@ private final class DrainCluster: Sendable {
       #"{"metadata":{"name":"\#(name)","namespace":"\#(namespace)","uid":"uid-\#(name)"\#(refs)\#(notes)},"spec":{"nodeName":"n1","volumes":[\#(volumes)]},"status":{"phase":"\#(phase)"}}"#
   }
 
-  init(pods: [String], annotation: String? = nil, evictionAnswers: [String: [Int]] = [:], evictionSupported: Bool = true) {
+  init(pods: [String], annotation: String? = nil, evictionAnswers: [String: [Int]] = [:], evictionSupported: Bool = true,
+    terminatingNamespace: Bool = false
+  ) {
     var initial = State()
     initial.annotation = annotation
     initial.evictionAnswers = evictionAnswers
     initial.evictionSupported = evictionSupported
+    initial.terminatingNamespace = terminatingNamespace
     let box = Box(initial)
     self.box = box
     let list = pods.joined(separator: ",")
@@ -88,6 +92,11 @@ private final class DrainCluster: Sendable {
             : (200, #"{"metadata":{"name":"ds"}}"#)
         case ("POST", _) where path.hasSuffix("/eviction"):
           let name = path.split(separator: "/")[5]
+          if state.terminatingNamespace {
+            state.terminatingNamespace = false
+            state.gone.insert(String(name))
+            return (403, #"{"kind":"Status","code":403,"message":"unable to create new content because it is being terminated"}"#)
+          }
           var answers = state.evictionAnswers[String(name)] ?? [201]
           let answer = answers.count > 1 ? answers.removeFirst() : answers[0]
           state.evictionAnswers[String(name)] = answers
@@ -268,6 +277,26 @@ private final class DrainCluster: Sendable {
     try await cluster.drainer.drain(node: "n1") { _ in }
     #expect(cluster.transport.writes.contains { $0.method == "DELETE" && $0.path.contains("/pods/a") })
     #expect(!cluster.transport.writes.contains { $0.path.hasSuffix("/eviction") })
+  }
+
+  @Test func retriesAnEvictionInATerminatingNamespaceThatHasNoDeletionTimestamp() async throws {
+    let cluster = DrainCluster(pods: [DrainCluster.pod("a")], terminatingNamespace: true)
+    let slept = Mutex<[Duration]>([])
+    var drainer = cluster.drainer
+    drainer.sleep = { duration in
+      slept.withLock { $0.append(duration) }
+      await Task.yield()
+    }
+    try await drainer.drain(node: "n1") { _ in }
+    #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.count == 2)
+    #expect(slept.withLock { $0.contains(.seconds(5)) })
+  }
+
+  @Test func waitsForAPodThatIsAlreadyDeletingInATerminatingNamespace() async throws {
+    let pod = #"{"metadata":{"name":"a","namespace":"default","uid":"uid-a","deletionTimestamp":"2026-01-01T10:00:00Z"},"spec":{"nodeName":"n1"},"status":{"phase":"Running"}}"#
+    let cluster = DrainCluster(pods: [pod], terminatingNamespace: true)
+    try await cluster.drainer.drain(node: "n1") { _ in }
+    #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.count == 1)
   }
 
   @Test func refusesANodeThatAnotherInstallationDrains() async {
