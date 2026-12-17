@@ -174,19 +174,31 @@ final class SharedResourceWatch {
   /// Names the load whose errors count.
   @ObservationIgnored private var currentLoad: UUID?
 
-  init<T: KubeObject>(
+  convenience init<T: KubeObject>(
     resource: KubeResource, store: KubeObjectStore<T>, selection: NamespaceSelection,
     prepare: @escaping @MainActor () async -> Void
+  ) {
+    self.init(
+      resource: resource, selection: selection, prepare: prepare,
+      load: { namespaces, failed in
+        await store.setFilter(selection.filter)
+        await store.loadAll(namespaces: namespaces, onLoadFailure: failed)
+      },
+      subscribe: { failed in await store.subscribe(onLoadFailure: failed) })
+  }
+
+  /// A watch whose load and subscription are given, for tests of how it handles their failures.
+  init(
+    resource: KubeResource, selection: NamespaceSelection, prepare: @escaping @MainActor () async -> Void,
+    load: @escaping @MainActor ([String], @escaping @Sendable (Error) -> Void) async -> Void,
+    subscribe: @escaping @MainActor (@escaping @Sendable (Error) -> Void) async -> KubeSubscription
   ) {
     self.selection = selection
     self.prepare = prepare
     isNamespaced = resource.isNamespaced
     apiBase = ResourceLink.apiBase(of: resource)
-    load = { namespaces, failed in
-      await store.setFilter(selection.filter)
-      await store.loadAll(namespaces: namespaces, onLoadFailure: failed)
-    }
-    subscribe = { failed in await store.subscribe(onLoadFailure: failed) }
+    self.load = load
+    self.subscribe = subscribe
   }
 
   func start() {
@@ -219,7 +231,7 @@ final class SharedResourceWatch {
   }
 
   /// Ends the load and the watch of the namespaces before, and starts those of `namespaces`.
-  private func reload(namespaces: [String]) {
+  func reload(namespaces: [String]) {
     loading?.cancel()
     subscription?.cancel()
     subscription = nil
