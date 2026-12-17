@@ -1,0 +1,19 @@
+{
+  "channel": "helm:install",
+  "request": {
+    "clusterId": "c-1",
+    "chart": "bitnami/nginx",
+    "version": "18.2.4",
+    "namespace": "default",
+    "values": "replicaCount: 1\n",
+    "name": "web",
+    "forceConflicts": false
+  },
+  "response": {
+    "callWasSuccessful": true,
+    "response": {
+      "log": "NAME: web\nLAST DEPLOYED: Wed Nov 18 07:00:00 2026\nNAMESPACE: default\nSTATUS: deployed\nREVISION: 1\n",
+      "release": { "name": "web", "namespace": "default" }
+    }
+  }
+}

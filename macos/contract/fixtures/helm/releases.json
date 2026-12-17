@@ -1,0 +1,27 @@
+{
+  "channel": "list-helm-releases",
+  "request": { "clusterId": "c-1" },
+  "response": {
+    "callWasSuccessful": true,
+    "response": [
+      {
+        "name": "web",
+        "namespace": "default",
+        "revision": "2",
+        "updated": "2026-11-18 07:00:00.654321 +0100 CET",
+        "status": "deployed",
+        "chart": "nginx-18.2.4",
+        "app_version": "1.27.2"
+      },
+      {
+        "name": "cache",
+        "namespace": "data",
+        "revision": "1",
+        "updated": "2026-11-02 12:30:00.1 +0000 UTC",
+        "status": "pending-install",
+        "chart": "redis-10.5.7",
+        "app_version": "5.0.7"
+      }
+    ]
+  }
+}

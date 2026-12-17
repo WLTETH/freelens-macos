@@ -1,0 +1,8 @@
+{
+  "channel": "helm:release-values",
+  "request": { "clusterId": "c-1", "name": "web", "namespace": "default", "all": true },
+  "response": {
+    "callWasSuccessful": true,
+    "response": "image:\n  tag: 1.27.2\nreplicaCount: 2\n"
+  }
+}
