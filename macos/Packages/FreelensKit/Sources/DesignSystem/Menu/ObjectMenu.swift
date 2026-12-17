@@ -14,16 +14,22 @@ public struct ObjectMenuItem: Identifiable {
   public var action: @MainActor () -> Void
   /// The items of a submenu. When there are any, the item opens them instead of running `action`.
   public var children: [ObjectMenuItem]
+  /// Shows the item greyed out and does nothing when it is chosen.
+  public var isDisabled: Bool
+  /// The tooltip of the item; the title by default.
+  public var help: String?
 
   public init(
     id: String, title: String, systemImage: String, role: ButtonRole? = nil, children: [ObjectMenuItem] = [],
-    action: @escaping @MainActor () -> Void = {}
+    isDisabled: Bool = false, help: String? = nil, action: @escaping @MainActor () -> Void = {}
   ) {
     self.id = id
     self.title = title
     self.systemImage = systemImage
     self.role = role
     self.children = children
+    self.isDisabled = isDisabled
+    self.help = help
     self.action = action
   }
 }
@@ -208,7 +214,8 @@ public struct ObjectMenu: View {
           Button(role: item.role, action: item.action) {
             Label(item.title, systemImage: item.systemImage)
           }
-          .help(item.title)
+          .disabled(item.isDisabled)
+          .help(item.help ?? item.title)
         } else {
           Menu {
             ObjectMenuButtons(items: item.children)
@@ -236,6 +243,8 @@ public struct ObjectMenuButtons: View {
         Button(role: item.role, action: item.action) {
           Label(item.title, systemImage: item.systemImage)
         }
+        .disabled(item.isDisabled)
+        .help(item.help ?? "")
       } else {
         Menu {
           ObjectMenuButtons(items: item.children)

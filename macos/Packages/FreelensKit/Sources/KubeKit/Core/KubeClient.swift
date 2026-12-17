@@ -227,6 +227,15 @@ public struct KubeClient: Sendable {
     return try decodeObject(T.self, resource, "PATCH \(objectPath)", try checked(response))
   }
 
+  // MARK: Other requests
+
+  /// Sends a request the verbs here do not cover and returns the body of a 2xx answer. A failed answer
+  /// throws as the verbs do. `request.path` goes to the proxy as given: for the Kubernetes API prefix it
+  /// with `apiBase`, as in `/api-kube/api/v1/namespaces/web/pods/web-1/eviction`.
+  public func send(_ request: KubeRequest) async throws -> Data {
+    try checked(try await transport.send(request))
+  }
+
   // MARK: Create, update, delete and scale
 
   /// Creates an object, as `KubeApi.create`: posts `body`, a JSON object, with `kind`,
