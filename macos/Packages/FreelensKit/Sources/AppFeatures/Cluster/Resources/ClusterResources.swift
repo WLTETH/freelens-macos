@@ -58,10 +58,21 @@ public final class ClusterResources {
       ?? kinds.first { link.matches($0.resource) }
   }
 
-  /// The kinds the app knows, for the links to other objects: those registered, and those of the
-  /// stores of the session.
-  func knownResources(in session: ClusterSession) -> [KubeResource] {
-    kinds.map(\.resource) + session.stores.resources
+  /// The kind of the object a link names: a registered kind, or else the kind of a custom resource of
+  /// the cluster, which no feature registers as its definitions come and go with the cluster.
+  func kind(
+    for link: ResourceLink, in session: ClusterSession, known: [ClusterState.KnownResource] = []
+  ) -> AnyResourceKind? {
+    if let kind = kind(for: link) { return kind }
+    return session.customResources.resource(for: link, known: known).map {
+      AnyResourceKind(CustomResourcesResources.kind(resource: $0))
+    }
+  }
+
+  /// The kinds the app knows, for the links to other objects: those registered, those of the
+  /// stores of the session, and the custom resources of the cluster.
+  func knownResources(in session: ClusterSession, known: [ClusterState.KnownResource] = []) -> [KubeResource] {
+    kinds.map(\.resource) + session.stores.resources + session.customResources.resources(known: known)
   }
 
   /// The link of the object of a warning of the overview, which names its kind but not its API
@@ -101,7 +112,10 @@ struct ResourcePageHost: View {
   var body: some View {
     let session = context.session
     let link = session.detailsLink.flatMap(ResourceLink.init)
-    let kind = link.flatMap(context.resources.kind(for:))
+    let kind = link.flatMap {
+      context.resources.kind(
+        for: $0, in: session, known: context.frame.state(of: context.clusterId).knownResources)
+    }
     content
       .detailPanel(
         isPresented: Binding {

@@ -26,6 +26,8 @@ public final class ClusterSession {
   public let events: KubeObjectStore<KubeEvent>
   /// The stores of every kind, these four included, and their watches.
   public let stores: ResourceStoreRegistry
+  /// The custom resources of the cluster, from its definitions.
+  public let customResources: CustomResourceCatalog
   /// Whether the cluster answers the probe of the watches that wait for it.
   public let reachability: ClusterReachability
   /// One probe for the failed watches of every store of the cluster (`watchReconnectInjectable`).
@@ -69,12 +71,14 @@ public final class ClusterSession {
     stores.register(pods)
     stores.register(namespaces)
     stores.register(events)
+    customResources = CustomResourceCatalog(stores: stores)
     stores.prepare = { [weak self] in await self?.loadNamespaces() }
   }
 
   /// Follows the selection of namespaces with the filters of the stores that depend on it.
   public func start() {
     guard tasks.isEmpty else { return }
+    customResources.start()
     tasks.append(
       Task { [weak self] in
         guard let selection = self?.selection else { return }
@@ -93,6 +97,7 @@ public final class ClusterSession {
     namespaceSubscription = nil
     namespacesLoading?.cancel()
     namespacesLoading = nil
+    customResources.stop()
     stores.stop()
   }
 

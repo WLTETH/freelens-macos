@@ -128,6 +128,6 @@ public struct ResourceContext {
   ) -> ResourceLink? {
     ResourceLink.lookup(
       kind: kind, apiVersion: apiVersion, name: name, namespace: namespace, parentNamespace: parentNamespace,
-      resources: resources.knownResources(in: session))
+      resources: resources.knownResources(in: session, known: frame.state(of: clusterId).knownResources))
   }
 }

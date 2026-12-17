@@ -67,6 +67,24 @@ the button. Call `close()` when the dialog is done. The Resource Quotas and
 Namespaces pages are examples. A dialog creates its object with
 `context.session.client.create(…)`, which takes the body as raw JSON `Data`.
 
+## Toolbar controls, row filter and failure text
+
+`toolbar` puts a view at the start of the toolbar, next to the namespace
+selector. `rowFilter` gets the context and returns a test that leaves objects
+out of the list; it runs while the page renders, so state it reads from an
+observable type updates the list. `failedToLoadMessage` replaces "Failed to load
+items" in the table of a list that could not load. The definitions page of
+`AppFeatures/CustomResources/` uses all three.
+
+## Custom resources
+
+`session.customResources` is the catalog of the custom resource definitions of
+the cluster. `ClusterResources.kind(for:in:known:)` finds the kind of a link:
+a registered kind first, else the kind of a custom resource that the catalog
+(or, when the definitions cannot be listed, the discovery in
+`ClusterState.knownResources`) knows. The details panel uses it, so a link to a
+custom resource opens its details.
+
 ## Notifications and messaging
 
 `context.resources.notifications` is the `NotificationStore` of the app, or

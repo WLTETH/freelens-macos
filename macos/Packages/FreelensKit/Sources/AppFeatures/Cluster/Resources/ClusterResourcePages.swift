@@ -18,6 +18,7 @@ enum ClusterResourcePages {
       NamespacesResources.registrations,
       NodesResources.registrations,
       AccessControlResources.registrations,
+      CustomResourcesResources.registrations,
     ]
   }
 }
