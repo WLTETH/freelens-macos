@@ -171,6 +171,8 @@ final class SharedResourceWatch {
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private var loading: Task<Void, Never>?
   @ObservationIgnored private var subscription: KubeSubscription?
+  /// Names the load whose errors count.
+  @ObservationIgnored private var currentLoad: UUID?
 
   init<T: KubeObject>(
     resource: KubeResource, store: KubeObjectStore<T>, selection: NamespaceSelection,
@@ -222,9 +224,16 @@ final class SharedResourceWatch {
     subscription?.cancel()
     subscription = nil
     let apiBase = apiBase
+    // An error counts only while the load that raised it is the current one: a load that a namespace
+    // change cancelled can still fail after the change cleared the errors.
+    let token = UUID()
+    currentLoad = token
     let failed: @Sendable (Error) -> Void = { [weak self] error in
       let message = ResourceErrors.message(error, apiBase: apiBase)
-      Task { @MainActor in self?.loadErrors.append(message) }
+      Task { @MainActor in
+        guard let self, self.currentLoad == token else { return }
+        self.loadErrors.append(message)
+      }
     }
     loading = Task { [weak self, load, subscribe] in
       await load(namespaces, failed)
@@ -244,6 +253,7 @@ final class SharedResourceWatch {
     task = nil
     loading?.cancel()
     loading = nil
+    currentLoad = nil
     subscription?.cancel()
     subscription = nil
   }

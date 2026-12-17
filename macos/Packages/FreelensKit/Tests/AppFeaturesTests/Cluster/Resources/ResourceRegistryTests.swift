@@ -5,6 +5,7 @@
 
 import Foundation
 import KubeKit
+import Synchronization
 import SwiftUI
 import Testing
 
@@ -76,6 +77,46 @@ import Testing
     #expect(watch.loadErrors == ["Failed to load /api/v1/configmaps: forbidden"])
     watch.cancel()
     session.stop()
+  }
+
+  @Test func aCancelledLoadAddsNoErrorAfterTheNamespacesChanged() async {
+    let transport = GatedTransport()
+    let session = ResourceKitFixtures.session(transport: transport)
+    let watch = session.stores.watch(session.stores.store(of: ConfigMap.self))
+    await waitUntil { transport.isHeld }
+    session.selection.selectSingle("kube-system")
+    await waitUntil { transport.requestCount >= 2 }
+    transport.release()
+    try? await Task.sleep(for: .milliseconds(100))
+    #expect(watch.loadErrors.isEmpty)
+    watch.cancel()
+    session.stop()
+  }
+}
+
+/// Holds the list of the `default` namespace until released, then refuses it with a 403.
+private final class GatedTransport: KubeTransport {
+  private let state = Mutex<(held: Bool, count: Int)>((false, 0))
+  private let gate = AsyncStream<Void>.makeStream()
+
+  var isHeld: Bool { state.withLock { $0.held } }
+  var requestCount: Int { state.withLock { $0.count } }
+  func release() { gate.continuation.finish() }
+
+  func send(_ request: KubeRequest) async throws -> KubeResponse {
+    state.withLock { $0.count += 1 }
+    if request.path.contains("/namespaces/default/configmaps") {
+      state.withLock { $0.held = true }
+      for await _ in gate.stream {}
+      return KubeResponse(status: 403, body: Data(#"{"kind":"Status","code":403,"message":"forbidden"}"#.utf8))
+    }
+    return KubeResponse(
+      status: 200, body: Data(#"{"kind":"List","apiVersion":"v1","metadata":{"resourceVersion":"1"},"items":[]}"#.utf8))
+  }
+
+  func stream(_ request: KubeRequest) async throws -> KubeStreamResponse {
+    let (lines, _) = AsyncThrowingStream<Data, Error>.makeStream()
+    return KubeStreamResponse(status: 200, lines: lines)
   }
 }
 
