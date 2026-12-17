@@ -6,12 +6,18 @@
  * This replaces the webpack-based auto-registration system.
  */
 
+import { registerInjectables as registerHeadlessSidecarInjectables } from "./headless-sidecar/register-injectables";
 import { registerInjectables as registerLensWindowInjectables } from "./lens-window/register-injectables";
 import { registerInjectables as registerRunnablesInjectables } from "./runnables/register-injectables";
 
 import type { DiContainerForInjection } from "@ogre-tools/injectable";
 
 export function registerInjectables(di: DiContainerForInjection): void {
+  try {
+    registerHeadlessSidecarInjectables(di);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
   try {
     registerLensWindowInjectables(di);
   } catch (e) {

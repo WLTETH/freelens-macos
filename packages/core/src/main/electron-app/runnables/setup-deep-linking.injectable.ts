@@ -8,6 +8,7 @@ import { onLoadOfApplicationInjectionToken } from "@freelensapp/application";
 import { loggerInjectionToken } from "@freelensapp/logger";
 import { getInjectable } from "@ogre-tools/injectable";
 import openDeepLinkInjectable from "../../protocol-handler/lens-protocol-router-main/open-deep-link-for-url/open-deep-link.injectable";
+import isHeadlessSidecarInjectable from "../../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
 import showApplicationWindowInjectable from "../../start-main-application/lens-window/show-application-window.injectable";
 import commandLineArgumentsInjectable from "../../utils/command-line-arguments.injectable";
 import electronAppInjectable from "../electron-app.injectable";
@@ -23,12 +24,15 @@ const setupDeepLinkingInjectable = getInjectable({
       const showApplicationWindow = di.inject(showApplicationWindowInjectable);
       const firstInstanceCommandLineArguments = di.inject(commandLineArgumentsInjectable);
 
-      logger.info(`📟 Setting protocol client for freelens://`);
+      // The native app registers freelens:// for the headless sidecar.
+      if (!di.inject(isHeadlessSidecarInjectable)) {
+        logger.info(`📟 Setting protocol client for freelens://`);
 
-      if (app.setAsDefaultProtocolClient("freelens")) {
-        logger.info("📟 Protocol client register succeeded ✅");
-      } else {
-        logger.info("📟 Protocol client register failed ❗");
+        if (app.setAsDefaultProtocolClient("freelens")) {
+          logger.info("📟 Protocol client register succeeded ✅");
+        } else {
+          logger.info("📟 Protocol client register failed ❗");
+        }
       }
 
       const url = getDeepLinkUrl(firstInstanceCommandLineArguments);

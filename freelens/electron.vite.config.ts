@@ -647,10 +647,17 @@ export default defineConfig({
       sourcemap: true,
       // D2/D3 (Phase 3): ESM main output; `"type": "module"` in package.json
       // makes Electron load the emitted static/build/main.js as ESM.
-      lib: { entry: resolve(root, "src/main/index.ts"), formats: ["es"] },
+      //
+      // sidecar.js is the headless sidecar of the native macOS app
+      // (src/sidecar/index.ts). It imports main.js, so main.js stays the same
+      // bundle with or without it.
+      lib: {
+        entry: { main: resolve(root, "src/main/index.ts"), sidecar: resolve(root, "src/sidecar/index.ts") },
+        formats: ["es"],
+      },
       rollupOptions: {
         output: {
-          entryFileNames: "main.js",
+          entryFileNames: "[name].js",
           // The fault-signal guard has to run before any dependency listens to
           // the fault signals (src/common/fault-signal-guard.ts). An ES module
           // evaluates its imports before its own body, and the bundle keeps
@@ -662,6 +669,13 @@ export default defineConfig({
               {
                 name: "fault-signal-guard",
                 test: /[\\/]src[\\/]common[\\/](install-)?fault-signal-guard\.ts$/,
+              },
+              // The headless flag has to be set before main.js runs, for the
+              // same reason: inlined into sidecar.js, it would run after the
+              // import of main.js.
+              {
+                name: "mark-headless-sidecar",
+                test: /[\\/]src[\\/]sidecar[\\/]mark-headless-sidecar\.ts$/,
               },
             ],
           },
