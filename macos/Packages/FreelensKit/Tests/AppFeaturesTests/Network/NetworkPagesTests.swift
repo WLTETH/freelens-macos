@@ -140,11 +140,11 @@ import Testing
     #expect(service.status?.loadBalancer?.conditions?.first?.reason == "Ok")
   }
 
-  @Test func theMenuIsEditAndDeleteAndForwardingWaitsForItsDialog() {
+  @Test func theMenuIsEditAndDeleteAndTheForwardSlotIsSetByThePortForwardDialog() {
     let context = NetworkFixtures.context()
     let service = NetworkFixtures.service()
     #expect(ServicesResources.kind.menu(for: service, context: context).map(\.id) == ["delete-kube-object-delete"])
-    #expect(context.actions.portForward == nil)
+    #expect(context.actions.portForward != nil)
     var forwarded: (ResourceObjectRef, Int?)?
     context.actions.portForward = { forwarded = ($0, $1) }
     context.actions.portForward?(ResourceObjectRef(service, clusterId: context.clusterId), 80)
