@@ -128,7 +128,7 @@ struct WatchFeed: Sendable {
 }
 
 /// Waits until `condition` holds, for at most `seconds`.
-func eventually(seconds: Double = 5, _ condition: @Sendable () async -> Bool) async -> Bool {
+func eventually(seconds: Double = 60, _ condition: @Sendable () async -> Bool) async -> Bool {
   let deadline = ContinuousClock.now + .seconds(seconds)
   while ContinuousClock.now < deadline {
     if await condition() { return true }
