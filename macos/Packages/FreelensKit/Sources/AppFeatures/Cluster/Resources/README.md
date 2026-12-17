@@ -44,14 +44,38 @@ registered path that starts the path of the cluster page.
 | Type                              | Does                                                                                                                                                                                                                                                   |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `ClusterResourceRegistration`     | `.list(path, list)` adds a list page and its kind. `.page(path) { context in … }` adds any view, for pages that are not one list (overviews, Helm). `.kind(kind)` adds a kind with no page, so that the details panel can show its objects. |
-| `ResourceKind<T>`                 | The resource of the kind, its store options, its details sections, its extra menu items, its delete modes (`deletable`), and whether it is editable and removable.                                                                                    |
-| `ResourceList<T>`                 | Title, `tableId` (the Electron `tableId`, which names the stored sort and hidden columns), columns, search filters, default sort, `isConfigurable`, `defaultHiddenColumns`, `isSelectable`, and an `info` view after the count.                       |
+| `ResourceKind<T>`                 | The resource of the kind, its store options, its details sections, its extra menu items, its delete modes (`deletable`), whether it is editable and removable, `didDelete` (runs after a plain delete) and `removeRow` (replaces the delete of selected rows).  |
+| `ResourceList<T>`                 | Title, `tableId` (the Electron `tableId`, which names the stored sort and hidden columns), columns, search filters, `searchPlaceholder`, `add`, default sort, `isConfigurable`, `defaultHiddenColumns`, `isSelectable`, and an `info` view after the count. |
 | `ResourceColumn<T>`               | A column: id, title, widths, `sortKey`, content. Shortcuts: `.text`, `.name()`, `.namespace(context:)`, `.age()`, `.owners(context:)`.                                                                                                                 |
 | `ResourceCells`                   | Shared cells: `text`, `status(_:tone:)`, `namespaceBadge`, `link(_:to:context:)`, `ownerLinks`.                                                                                                                                                         |
 | `ResourceContext`                 | What a page, a column, a details section or a menu gets: the session, the frame, `showDetails`, `toggleDetails`, `hideDetails`, `navigate(toPage:)`, `filterByNamespace`, `link(kind:apiVersion:name:…)`, the confirmation and the action slots. |
 | `ResourceStoreRegistry`           | `session.stores.store(of: T.self)` gives the one store of a kind in the cluster. `session.stores.watch(store)` loads it and keeps it current, following the selected namespaces, until `cancel()`. Use these instead of making stores. |
 | `ResourceActionSlots`             | `cluster.resources.actions`: `edit`, `logs`, `shell`, `attach` and `portForward`. The dock and the port forward dialog set them; the menus of the kinds call them. Edit shows only once `edit` is set.                                                |
 | `ResourceMetaSection`, `ResourceEventsSection`, `ResourceTimestampText` | The metadata and the events at the start and end of every details panel, and a time as "5m ago (date)".                                                                                                    |
+
+## Search placeholder
+
+The field shows "Search <title>..." by default. `resourceName` replaces the
+title in that text. `searchPlaceholder` replaces all of it, for the lists whose
+Electron header sets its own placeholder, such as "Search...".
+
+## Add button and dialog
+
+`add: ResourceAdd(help:) { context, close in … }` puts the add button in the
+list and opens the view the closure returns as a sheet. `help` is the tooltip of
+the button. Call `close()` when the dialog is done. The Resource Quotas and
+Namespaces pages are examples. A dialog creates its object with
+`context.session.client.create(…)`, which takes the body as raw JSON `Data`.
+
+## Notifications and messaging
+
+`context.resources.notifications` is the `NotificationStore` of the app, or
+`nil` in a test. Show the result of an action with `showError(_:)`,
+`showSuccess(_:)` or `showInfo(_:)`; send `ResourceErrors.message(error)` as the
+text of an error. `context.resources.messaging` is the control channel of the
+sidecar, `nil` until it is connected. Use it only for work that main does, such
+as a request channel of the Electron app; the cluster API goes through
+`context.session.client`.
 
 ## What the kit does for every list
 
@@ -69,6 +93,8 @@ registered path that starts the path of the cluster page.
   other objects open theirs. The panel shows the objects of registered kinds
   only, as the Electron drawer needs a store for the kind.
 - Remove of the selected rows when `isSelectable` and the kind is removable.
+  A kind that does more than a plain delete sets `removeRow`, and one that
+  needs to react to a delete sets `didDelete`; the Namespaces kind does both.
 
 ## Details panel
 
