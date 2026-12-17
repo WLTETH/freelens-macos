@@ -117,6 +117,8 @@ struct NodeDrainer: Sendable {
   var pollInterval: Duration = .seconds(1)
   /// The wait after the cluster refuses an eviction for now (429).
   var retryInterval: Duration = .seconds(5)
+  /// `--timeout` of kubectl: none by default, as `kubectl drain` runs without it.
+  var timeout: Duration?
   var sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
 
   // MARK: Run
@@ -235,7 +237,8 @@ struct NodeDrainer: Sendable {
           DaemonSet.self, resource: DaemonSet.resource, name: controller.name, namespace: pod.namespace)
       } catch let error as KubeError {
         // An orphaned pod is removed with a warning, as `--force` does.
-        if error.code == 404 { return .delete(warning: message(error)) }
+        // The later filters decide the warning, as in kubectl, so none is kept here.
+        if error.code == 404 { return .delete(warning: nil) }
         return .error(message(error))
       }
       return .skip(warning: daemonSetWarning)
@@ -306,12 +309,27 @@ struct NodeDrainer: Sendable {
   ) async throws -> String? {
     let namespace = pod.namespace ?? ""
     let label = "pods/\"\(pod.name)\" -n \"\(namespace)\""
+    let deadline = timeout.map { ContinuousClock.now + $0 }
+    var refreshPod = false
+    await emit(NodeDrainLine(text: "evicting pod \(namespace)/\(pod.name)"))
     while true {
       try Task.checkCancellation()
-      await emit(NodeDrainLine(text: "evicting pod \(namespace)/\(pod.name)"))
+      if let deadline, ContinuousClock.now >= deadline {
+        return "error when evicting \(label): global timeout reached: \(timeout!)"
+      }
+      // After a wait the pod is read again; a failed read leaves the pod as it was.
+      var active = pod
+      if refreshPod {
+        if let fresh = try? await client.get(
+          DrainPod.self, resource: Pod.resource, name: pod.name, namespace: pod.namespace)
+        {
+          active = fresh
+        }
+        refreshPod = false
+      }
       do {
         if let eviction {
-          try await evict(pod, eviction: eviction)
+          try await evict(active, eviction: eviction)
         } else {
           _ = try await client.delete(DrainPod.self, resource: Pod.resource, name: pod.name, namespace: pod.namespace)
         }
@@ -326,10 +344,14 @@ struct NodeDrainer: Sendable {
           continue
         }
         // Creating evictions in a terminating namespace is forbidden. A pod that is deleting already is waited
-        // for below; any other pod is tried again, as the namespace removes it soon.
+        // for below; any other pod is read again and tried again, as the namespace removes it soon.
         if error.code == 403, Self.message(error).contains("because it is being terminated") {
-          if pod.metadata.deletionTimestamp != nil { break }
+          if active.metadata.deletionTimestamp != nil { break }
+          await emit(
+            NodeDrainLine(
+              text: "error when evicting \(label) (will retry after 5s): \(Self.message(error))", isError: true))
           try await sleep(retryInterval)
+          refreshPod = true
           continue
         }
         return "error when evicting \(label): \(Self.message(error))"
@@ -337,7 +359,7 @@ struct NodeDrainer: Sendable {
     }
 
     do {
-      try await waitForDelete(pod)
+      try await waitForDelete(pod, deadline: deadline)
       await emit(NodeDrainLine(text: "pod/\(pod.name) evicted"))
       return nil
     } catch is CancellationError {
@@ -365,8 +387,11 @@ struct NodeDrainer: Sendable {
   }
 
   /// `waitForDelete`: looks at the pod every second until it is gone, or replaced by a pod with another uid.
-  private func waitForDelete(_ pod: DrainPod) async throws {
+  private func waitForDelete(_ pod: DrainPod, deadline: ContinuousClock.Instant?) async throws {
     while true {
+      if let deadline, ContinuousClock.now >= deadline {
+        throw NodeDrainError(description: "global timeout reached: \(timeout!)")
+      }
       do {
         let current = try await client.get(DrainPod.self, resource: Pod.resource, name: pod.name, namespace: pod.namespace)
         if current.uid != pod.uid { return }

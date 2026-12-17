@@ -29,6 +29,8 @@ private final class DrainCluster: Sendable {
     var gone: Set<String> = []
     var evictionSupported = true
     var terminatingNamespace = false
+    var stuckNamespace = false
+    var deleting = false
   }
 
   final class Box: Sendable {
@@ -37,6 +39,7 @@ private final class DrainCluster: Sendable {
   }
 
   let box: Box
+  func finish(_ name: String) { box.state.withLock { _ = $0.gone.insert(name) } }
   var annotation: String? { box.state.withLock { $0.annotation } }
   let transport: ScriptedTransport
 
@@ -51,13 +54,14 @@ private final class DrainCluster: Sendable {
   }
 
   init(pods: [String], annotation: String? = nil, evictionAnswers: [String: [Int]] = [:], evictionSupported: Bool = true,
-    terminatingNamespace: Bool = false
+    terminatingNamespace: Bool = false, stuckNamespace: Bool = false
   ) {
     var initial = State()
     initial.annotation = annotation
     initial.evictionAnswers = evictionAnswers
     initial.evictionSupported = evictionSupported
     initial.terminatingNamespace = terminatingNamespace
+    initial.stuckNamespace = stuckNamespace
     let box = Box(initial)
     self.box = box
     let list = pods.joined(separator: ",")
@@ -92,6 +96,9 @@ private final class DrainCluster: Sendable {
             : (200, #"{"metadata":{"name":"ds"}}"#)
         case ("POST", _) where path.hasSuffix("/eviction"):
           let name = path.split(separator: "/")[5]
+          if state.stuckNamespace {
+            return (403, #"{"kind":"Status","code":403,"message":"unable to create new content because it is being terminated"}"#)
+          }
           if state.terminatingNamespace {
             state.terminatingNamespace = false
             state.gone.insert(String(name))
@@ -111,9 +118,11 @@ private final class DrainCluster: Sendable {
           return (200, #"{"metadata":{}}"#)
         case ("GET", _) where path.hasPrefix("/api/v1/namespaces/default/pods/"):
           let name = String(path.split(separator: "/").last ?? "")
+          if state.stuckNamespace && !state.gone.contains(name) { state.deleting = true }
+          let stamp = state.deleting ? #","deletionTimestamp":"2026-01-01T10:00:00Z""# : ""
           return state.gone.contains(name)
             ? (404, #"{"kind":"Status","code":404,"message":"not found"}"#)
-            : (200, #"{"metadata":{"name":"\#(name)","uid":"uid-\#(name)"}}"#)
+            : (200, #"{"metadata":{"name":"\#(name)","uid":"uid-\#(name)"\#(stamp)}}"#)
         default:
           return (404, #"{"kind":"Status","code":404,"message":"unexpected \#(request.method) \#(path)"}"#)
         }
@@ -240,7 +249,8 @@ private final class DrainCluster: Sendable {
     let log = DrainLog()
     try await cluster.drainer.drain(node: "n1") { log.append($0) }
     #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.count == 1)
-    #expect(log.lines.contains { $0.isError && $0.text.hasPrefix("WARNING: ") && $0.text.contains("not found") })
+    // kubectl keeps no warning for it: the later filters decide.
+    #expect(!log.lines.contains { $0.text.hasPrefix("WARNING: ") })
     #expect(cluster.annotation == nil)
   }
 
@@ -297,6 +307,38 @@ private final class DrainCluster: Sendable {
     let cluster = DrainCluster(pods: [pod], terminatingNamespace: true)
     try await cluster.drainer.drain(node: "n1") { _ in }
     #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.count == 1)
+  }
+
+  @Test func readsAPodAgainInAStuckNamespaceAndWaitsOnceItIsDeleting() async throws {
+    let cluster = DrainCluster(pods: [DrainCluster.pod("a")], stuckNamespace: true)
+    let sleeps = Mutex(0)
+    var drainer = cluster.drainer
+    drainer.sleep = { _ in
+      let count = sleeps.withLock { value -> Int in
+        value += 1
+        return value
+      }
+      if count == 2 { cluster.finish("a") }
+      await Task.yield()
+    }
+    try await drainer.drain(node: "n1") { _ in }
+    // The first eviction is refused; the pod is read again, shows its deletion timestamp, and the second
+    // refusal ends the retries: the drain only waits.
+    #expect(cluster.transport.writes.filter { $0.path.hasSuffix("/eviction") }.count == 2)
+    #expect(sleeps.withLock { $0 } == 2)
+  }
+
+  @Test func failsAfterTheGlobalTimeout() async throws {
+    let cluster = DrainCluster(pods: [DrainCluster.pod("a")], evictionAnswers: ["a": [429]])
+    var drainer = cluster.drainer
+    drainer.timeout = .zero
+    do {
+      try await drainer.drain(node: "n1") { _ in }
+      Issue.record("The drain did not fail.")
+    } catch let error as NodeDrainError {
+      #expect(error.description.contains("global timeout reached"))
+    }
+    #expect(cluster.annotation == nil)
   }
 
   @Test func refusesANodeThatAnotherInstallationDrains() async {
