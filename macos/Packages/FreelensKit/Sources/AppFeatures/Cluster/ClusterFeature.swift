@@ -110,10 +110,17 @@ struct ClusterPageProvider: ShellPageProvider {
   /// The core items of the sidebar of a cluster.
   static func builtInItems(frame: ClusterFrameModel, model: ShellModel, clusterId: String) -> [SidebarItemRegistration] {
     let route = model.navigator.current
-    return ClusterSidebarMenu.registrations(
-      state: frame.isReady(clusterId) ? frame.state(of: clusterId) : nil, page: frame.page(for: route),
-      savedOrder: frame.savedMenuOrder
-    ) { path in model.navigator.navigate(toClusterPage: path, in: clusterId) }
+    let isReady = frame.isReady(clusterId)
+    let state = isReady ? frame.state(of: clusterId) : nil
+    let page = frame.page(for: route)
+    let open: @MainActor (String) -> Void = { path in model.navigator.navigate(toClusterPage: path, in: clusterId) }
+    let menu = ClusterSidebarMenu.registrations(
+      state: state, page: page, savedOrder: frame.savedMenuOrder, open: open)
+    // The custom resources of the cluster, under Custom Resources.
+    guard isReady, let state, let session = frame.session(for: clusterId) else { return menu }
+    return menu
+      + CustomResourceSidebar.registrations(
+        entries: session.customResources.entries(known: state.knownResources), state: state, page: page, open: open)
   }
 }
 

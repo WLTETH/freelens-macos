@@ -39,6 +39,14 @@ public struct ResourceList<T: KubeModel> {
   public var isSelectable: Bool
   /// Notices after the load errors in the line above the rows, such as a limit of the store.
   public var info: ((ResourceContext) -> AnyView)?
+  /// The text in the table when the list could not load (`failedToLoadMessage`).
+  public var failedToLoadMessage: String?
+  /// Leaves out the objects a control of the page filters away, such as the groups of the custom
+  /// resource definitions. It runs while the page renders, so what it reads from an observable
+  /// type updates the list.
+  public var rowFilter: ((ResourceContext) -> (T) -> Bool)?
+  /// Controls at the start of the toolbar, next to the namespace selector.
+  public var toolbar: ((ResourceContext) -> AnyView)?
 
   public init(
     kind: ResourceKind<T>, title: String, tableId: String, resourceName: String? = nil,
@@ -96,10 +104,20 @@ struct ResourceListPage<T: KubeModel>: View {
   private var session: ClusterSession { context.session }
   private var resources: ClusterResources { context.resources }
 
+  private var rows: [ResourceRow<T>] {
+    guard let rowFilter = list.rowFilter?(context) else { return model.rows }
+    return model.rows.filter { rowFilter($0.object) }
+  }
+
+  private var state: ListLoadState {
+    if case .failed = model.state, let message = list.failedToLoadMessage { return .failed(message: message) }
+    return model.state
+  }
+
   var body: some View {
     let columns = list.columns(context)
     ListLayout(
-      title: list.title, tableId: list.tableId, items: model.rows, state: model.state,
+      title: list.title, tableId: list.tableId, items: rows, state: state,
       columns: columns.map { $0.listColumn() } + [menuColumn],
       searchFilters: list.searchFilters.map { filter in { filter($0.object) } },
       searchPrompt: list.searchPrompt, info: info, search: search, sort: sort, hiddenColumns: hiddenColumns,
@@ -108,6 +126,11 @@ struct ResourceListPage<T: KubeModel>: View {
       confirm: context.confirm
     )
     .toolbar {
+      if let toolbar = list.toolbar {
+        ToolbarItem {
+          toolbar(context)
+        }
+      }
       if list.kind.resource.isNamespaced {
         ToolbarItem {
           NamespaceSelectorView(selection: session.selection)

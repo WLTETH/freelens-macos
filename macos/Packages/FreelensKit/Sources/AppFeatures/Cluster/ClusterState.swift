@@ -21,12 +21,40 @@ public struct ClusterState: Equatable, Sendable {
   public var allowedNamespaces: [String]
   /// The resources the user may list, as `group/name` or, in the core group, `name`.
   public var resourcesToShow: Set<String>
+  /// Every resource the API server of the cluster serves, from its discovery.
+  public var knownResources: [KnownResource]
   public var isGlobalWatchEnabled: Bool
+
+  /// One resource of the discovery of the cluster, as `KubeApiResource` of the Electron app.
+  public struct KnownResource: Equatable, Sendable {
+    public var kind: String
+    /// Empty for the core group.
+    public var group: String
+    /// The version of the group that serves it.
+    public var version: String
+    public var apiName: String
+    public var namespaced: Bool
+
+    public init(kind: String, group: String, version: String, apiName: String, namespaced: Bool) {
+      self.kind = kind
+      self.group = group
+      self.version = version
+      self.apiName = apiName
+      self.namespaced = namespaced
+    }
+
+    init?(json: JSONValue) {
+      guard let apiName = json["apiName"]?.stringValue, let version = json["version"]?.stringValue else { return nil }
+      self.init(
+        kind: json["kind"]?.stringValue ?? "", group: json["group"]?.stringValue ?? "", version: version,
+        apiName: apiName, namespaced: json["namespaced"] == .bool(true))
+    }
+  }
 
   public init(
     online: Bool = false, disconnected: Bool = true, accessible: Bool = false, ready: Bool = false,
     isAdmin: Bool = false, allowedNamespaces: [String] = [], resourcesToShow: Set<String> = [],
-    isGlobalWatchEnabled: Bool = false
+    knownResources: [KnownResource] = [], isGlobalWatchEnabled: Bool = false
   ) {
     self.online = online
     self.disconnected = disconnected
@@ -35,6 +63,7 @@ public struct ClusterState: Equatable, Sendable {
     self.isAdmin = isAdmin
     self.allowedNamespaces = allowedNamespaces
     self.resourcesToShow = resourcesToShow
+    self.knownResources = knownResources
     self.isGlobalWatchEnabled = isGlobalWatchEnabled
   }
 
@@ -50,6 +79,10 @@ public struct ClusterState: Equatable, Sendable {
       accessible: json["accessible"] == .bool(true), ready: json["ready"] == .bool(true),
       isAdmin: json["isAdmin"] == .bool(true), allowedNamespaces: strings(json["allowedNamespaces"]),
       resourcesToShow: Set(strings(json["resourcesToShow"])),
+      knownResources: json["knownResources"].flatMap { value -> [KnownResource]? in
+        guard case .array(let items) = value else { return nil }
+        return items.compactMap(KnownResource.init(json:))
+      } ?? [],
       isGlobalWatchEnabled: json["isGlobalWatchEnabled"] == .bool(true))
   }
 
