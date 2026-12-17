@@ -7,6 +7,7 @@ import DesignSystem
 import Foundation
 import KubeKit
 import SidecarClient
+import Synchronization
 import Testing
 
 @testable import AppFeatures
@@ -132,16 +133,31 @@ import Testing
     #expect(selection.selectedNamespaces.isEmpty)
   }
 
-  @Test func deletingASubnamespaceDeletesItsAnchorFirst() async throws {
-    let transport = EchoTransport()
-    let context = context(transport: transport)
+  @Test func deletingASubnamespaceDeletesItsAnchorFirstAtTheVersionOfItsDefinition() async throws {
+    let transport = AnchorTransport(definition: Self.anchorDefinition)
+    let session = ResourceKitFixtures.session(transport: transport)
     let sub = namespace("child", annotations: #","annotations":{"hnc.x-k8s.io/subnamespace-of":"parent"}"#)
-    try await NamespacesResources.remove(sub, session: context.session)
+    try await NamespacesResources.remove(sub, session: session)
     let deletes = transport.requests.filter { $0.method == "DELETE" }.map(\.path)
     #expect(deletes.count == 2)
-    #expect(deletes[0].contains("/apis/hnc.x-k8s.io/v1alpha2/namespaces/parent/subnamespaceanchors/child"))
+    #expect(deletes[0].contains("/apis/hnc.x-k8s.io/v1alpha3/namespaces/parent/subnamespaceanchors/child"))
     #expect(deletes[1].contains("/api/v1/namespaces/child"))
   }
+
+  @Test func aSubnamespaceWithoutTheDefinitionIsDeletedAlone() async throws {
+    let transport = AnchorTransport(definition: nil)
+    let session = ResourceKitFixtures.session(transport: transport)
+    let sub = namespace("child", annotations: #","annotations":{"hnc.x-k8s.io/subnamespace-of":"parent"}"#)
+    try await NamespacesResources.remove(sub, session: session)
+    #expect(transport.requests.filter { $0.method == "DELETE" }.count == 1)
+  }
+
+  static let anchorDefinition = """
+    {"apiVersion":"apiextensions.k8s.io/v1","kind":"CustomResourceDefinition",\
+    "metadata":{"name":"subnamespaceanchors.hnc.x-k8s.io","uid":"u"},\
+    "spec":{"group":"hnc.x-k8s.io","scope":"Namespaced","names":{"kind":"SubnamespaceAnchor","plural":"subnamespaceanchors"},\
+    "versions":[{"name":"v1alpha2","served":true,"storage":false},{"name":"v1alpha3","served":true,"storage":true}]}}
+    """
 
   @Test func theSelectionKeepsWhatItHadWhenNothingWasPicked() {
     let selection = NamespaceSelection(clusterId: "c9", defaults: ResourceKitFixtures.defaults())
@@ -169,5 +185,37 @@ import Testing
     #expect(transport.requests.isEmpty)
     session.selection.accessibleNamespaces = []
     #expect(NamespacesResources.accessibleNamespaces(of: session) == nil)
+  }
+}
+
+/// Answers the CRD of the anchors, or a 404 without one, and records the requests.
+private final class AnchorTransport: KubeTransport {
+  private let recorded = Mutex<[KubeRequest]>([])
+  private let definition: String?
+
+  init(definition: String?) { self.definition = definition }
+
+  var requests: [KubeRequest] { recorded.withLock { $0 } }
+
+  func send(_ request: KubeRequest) async throws -> KubeResponse {
+    recorded.withLock { $0.append(request) }
+    let version = #"{"groupVersion":"apiextensions.k8s.io/v1","version":"v1"}"#
+    if request.path.hasSuffix("/apis/apiextensions.k8s.io") {
+      return KubeResponse(
+        status: 200, body: Data(#"{"preferredVersion":\#(version),"versions":[\#(version)]}"#.utf8))
+    }
+    if request.path.hasSuffix("/apis/apiextensions.k8s.io/v1") {
+      return KubeResponse(status: 200, body: Data(#"{"resources":[{"name":"customresourcedefinitions"}]}"#.utf8))
+    }
+    if request.method == "GET", request.path.contains("customresourcedefinitions/subnamespaceanchors") {
+      if let definition { return KubeResponse(status: 200, body: Data(definition.utf8)) }
+      return KubeResponse(status: 404, body: Data(#"{"kind":"Status","code":404,"message":"not found"}"#.utf8))
+    }
+    return KubeResponse(status: 200, body: Data(#"{"metadata":{}}"#.utf8))
+  }
+
+  func stream(_ request: KubeRequest) async throws -> KubeStreamResponse {
+    let (lines, _) = AsyncThrowingStream<Data, Error>.makeStream()
+    return KubeStreamResponse(status: 200, lines: lines)
   }
 }

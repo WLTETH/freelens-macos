@@ -33,10 +33,9 @@ enum NamespacesResources {
     static let status = "status"
   }
 
-  /// The anchor that the hierarchical namespace controller keeps for a subnamespace, in its parent.
-  static let anchorResource = KubeResource(
-    group: "hnc.x-k8s.io", version: "v1alpha2", plural: "subnamespaceanchors", kind: "SubnamespaceAnchor",
-    isNamespaced: true)
+  /// The CRD of the anchor that the hierarchical namespace controller keeps for a subnamespace, in
+  /// its parent.
+  static let anchorDefinitionName = "subnamespaceanchors.hnc.x-k8s.io"
 
   static var kind: ResourceKind<KubeNamespace> {
     ResourceKind(
@@ -122,16 +121,28 @@ enum NamespacesResources {
   /// `requestDeleteNamespace`: a subnamespace first loses its anchor, then every namespace is deleted.
   static func remove(_ namespace: KubeNamespace, session: ClusterSession) async throws {
     let client = session.client
-    if namespace.isSubnamespace {
+    if namespace.isSubnamespace, let anchor = try await anchorResource(client: client) {
       do {
         try await client.delete(
-          KubeNamespace.self, resource: anchorResource, name: namespace.name, namespace: parent(of: namespace))
+          KubeNamespace.self, resource: anchor, name: namespace.name, namespace: parent(of: namespace))
       } catch KubeError.status(let status) where status.code == 404 {
         // No anchor: the namespace goes on its own.
       }
     }
     try await ResourceDelete.delete(namespace, resource: KubeNamespace.resource, mode: .delete, client: client)
     session.selection.clearSelected([namespace.name])
+  }
+
+  /// The anchor resource at the version of its CRD (`getResourceApiBase`). `nil` when the cluster has
+  /// no such CRD, so that there is no anchor to delete.
+  static func anchorResource(client: KubeClient) async throws -> KubeResource? {
+    do {
+      let definition = try await client.get(
+        CustomResourceDefinition.self, resource: CustomResourceDefinition.resource, name: anchorDefinitionName)
+      return definition.customResource()
+    } catch KubeError.status(let status) where status.code == 404 {
+      return nil
+    }
   }
 
   /// The namespace that the annotation `hnc.x-k8s.io/subnamespace-of` names.
