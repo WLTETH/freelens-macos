@@ -5,6 +5,7 @@
 
 import Foundation
 import KubeKit
+import Synchronization
 import SwiftUI
 import Testing
 
@@ -76,6 +77,28 @@ import Testing
     #expect(watch.loadErrors == ["Failed to load /api/v1/configmaps: forbidden"])
     watch.cancel()
     session.stop()
+  }
+
+  @Test func aReplacedLoadAddsNoErrorAfterTheErrorsWereCleared() async {
+    let session = ResourceKitFixtures.session()
+    let store = session.stores.store(of: ConfigMap.self)
+    let failures = Mutex<[@Sendable (Error) -> Void]>([])
+    let watch = SharedResourceWatch(
+      resource: ConfigMap.resource, selection: session.selection, prepare: {},
+      load: { _, failed in failures.withLock { $0.append(failed) } },
+      subscribe: { _ in await store.subscribe() })
+    watch.reload(namespaces: ["default"])
+    await waitUntil { failures.withLock { $0.count } == 1 }
+    watch.reload(namespaces: ["kube-system"])
+    await waitUntil { failures.withLock { $0.count } == 2 }
+    // The first load fails after the second one started.
+    failures.withLock { $0[0] }(KubeError.http(403))
+    try? await Task.sleep(for: .milliseconds(50))
+    #expect(watch.loadErrors.isEmpty)
+    failures.withLock { $0[1] }(KubeError.http(403))
+    await waitUntil { watch.loadErrors == ["HTTP 403"] }
+    #expect(watch.loadErrors == ["HTTP 403"])
+    watch.stop()
   }
 }
 

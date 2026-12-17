@@ -130,7 +130,8 @@ struct ResourceListPage<T: KubeModel>: View {
       }
     }
     .task(id: context.clusterId) {
-      await model.run(store: list.kind.store(in: session), session: session)
+      await model.run(
+        store: list.kind.store(in: session), session: session, staticItems: list.kind.staticItems?(session))
     }
   }
 
@@ -152,22 +153,26 @@ struct ResourceListPage<T: KubeModel>: View {
     let context = context
     return ListActions(
       rowMenu: { row in kind.menu(for: row.object, context: context) },
-      remove: list.isSelectable && kind.isRemovable ? Self.remove(kind: kind, client: context.session.client) : nil,
+      remove: list.isSelectable && kind.isRemovable ? Self.remove(kind: kind, session: context.session) : nil,
       add: list.add.map { _ in { isAdding = true } }, addHelp: list.add?.help ?? "Add")
   }
 
   /// Deletes the rows together, as `removeItems` of the store.
-  private static func remove(kind: ResourceKind<T>, client: KubeClient) -> @MainActor ([ResourceRow<T>]) async throws
+  private static func remove(kind: ResourceKind<T>, session: ClusterSession) -> @MainActor ([ResourceRow<T>]) async throws
     -> Void
   {
     let resource = kind.resource
+    let didDelete = kind.didDelete
+    let removeOne: @MainActor (T, ClusterSession) async throws -> Void =
+      kind.removeRow ?? { object, session in
+        try await ResourceDelete.delete(object, resource: resource, mode: .delete, client: session.client)
+        didDelete?(object, session)
+      }
     return { rows in
       let objects = rows.map(\.object)
       try await withThrowingTaskGroup(of: Void.self) { group in
         for object in objects {
-          group.addTask {
-            try await ResourceDelete.delete(object, resource: resource, mode: .delete, client: client)
-          }
+          group.addTask { try await removeOne(object, session) }
         }
         try await group.waitForAll()
       }
@@ -303,7 +308,12 @@ final class ResourceListModel<T: KubeModel> {
   }
 
   /// Watches the store and shows the objects of the selected namespaces, until the task ends.
-  func run(store: KubeObjectStore<T>, session: ClusterSession) async {
+  func run(store: KubeObjectStore<T>, session: ClusterSession, staticItems: [T]? = nil) async {
+    if let staticItems {
+      apply(items: staticItems, isLoaded: true, failedLoading: false, filter: NamespaceFilter())
+      while !Task.isCancelled { try? await Task.sleep(for: .seconds(3600)) }
+      return
+    }
     let watch = session.stores.watch(store)
     self.watch = watch
     watchGeneration += 1

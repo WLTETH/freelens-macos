@@ -171,20 +171,34 @@ final class SharedResourceWatch {
   @ObservationIgnored private var task: Task<Void, Never>?
   @ObservationIgnored private var loading: Task<Void, Never>?
   @ObservationIgnored private var subscription: KubeSubscription?
+  /// Names the load whose errors count.
+  @ObservationIgnored private var currentLoad: UUID?
 
-  init<T: KubeObject>(
+  convenience init<T: KubeObject>(
     resource: KubeResource, store: KubeObjectStore<T>, selection: NamespaceSelection,
     prepare: @escaping @MainActor () async -> Void
+  ) {
+    self.init(
+      resource: resource, selection: selection, prepare: prepare,
+      load: { namespaces, failed in
+        await store.setFilter(selection.filter)
+        await store.loadAll(namespaces: namespaces, onLoadFailure: failed)
+      },
+      subscribe: { failed in await store.subscribe(onLoadFailure: failed) })
+  }
+
+  /// A watch whose load and subscription are given, for tests of how it handles their failures.
+  init(
+    resource: KubeResource, selection: NamespaceSelection, prepare: @escaping @MainActor () async -> Void,
+    load: @escaping @MainActor ([String], @escaping @Sendable (Error) -> Void) async -> Void,
+    subscribe: @escaping @MainActor (@escaping @Sendable (Error) -> Void) async -> KubeSubscription
   ) {
     self.selection = selection
     self.prepare = prepare
     isNamespaced = resource.isNamespaced
     apiBase = ResourceLink.apiBase(of: resource)
-    load = { namespaces, failed in
-      await store.setFilter(selection.filter)
-      await store.loadAll(namespaces: namespaces, onLoadFailure: failed)
-    }
-    subscribe = { failed in await store.subscribe(onLoadFailure: failed) }
+    self.load = load
+    self.subscribe = subscribe
   }
 
   func start() {
@@ -217,14 +231,21 @@ final class SharedResourceWatch {
   }
 
   /// Ends the load and the watch of the namespaces before, and starts those of `namespaces`.
-  private func reload(namespaces: [String]) {
+  func reload(namespaces: [String]) {
     loading?.cancel()
     subscription?.cancel()
     subscription = nil
     let apiBase = apiBase
+    // An error counts only while the load that raised it is the current one: a load that a namespace
+    // change cancelled can still fail after the change cleared the errors.
+    let token = UUID()
+    currentLoad = token
     let failed: @Sendable (Error) -> Void = { [weak self] error in
       let message = ResourceErrors.message(error, apiBase: apiBase)
-      Task { @MainActor in self?.loadErrors.append(message) }
+      Task { @MainActor in
+        guard let self, self.currentLoad == token else { return }
+        self.loadErrors.append(message)
+      }
     }
     loading = Task { [weak self, load, subscribe] in
       await load(namespaces, failed)
@@ -244,6 +265,7 @@ final class SharedResourceWatch {
     task = nil
     loading?.cancel()
     loading = nil
+    currentLoad = nil
     subscription?.cancel()
     subscription = nil
   }
