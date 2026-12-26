@@ -75,9 +75,10 @@ struct PortForwardActions {
   }
 
   func remove(_ forwards: [ForwardedPort]) async {
-    for removal in await store.removeAll(forwards) where removal.stopFailed {
+    let removals = await store.removeAll(forwards)
+    for (forward, removal) in zip(forwards, removals) where removal.stopFailed {
       service.notifications?.showError(
-        "Error occurred stopping the port-forward from port \(forwards.first?.forwardPort ?? 0). The port-forward may still be active."
+        "Error occurred stopping the port-forward from port \(forward.forwardPort). The port-forward may still be active."
       )
     }
   }

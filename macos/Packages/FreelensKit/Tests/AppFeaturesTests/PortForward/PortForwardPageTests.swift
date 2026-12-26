@@ -112,6 +112,20 @@ import Testing
         == "Error occurred stopping the port-forward from port 8080. The port-forward may still be active.")
   }
 
+  @Test func aBulkRemoveNamesTheLocalPortOfEachForwardThatDoesNotStop() async {
+    let rig = ServiceRig()
+    let store = rig.service.store(for: rig.context)
+    let actions = PortForwardActions(
+      service: rig.service, store: store, clusterId: "c1", confirm: rig.context.confirm)
+    let first = await store.add(PortForwardFixtures.forward("a", forwardPort: 8080))
+    let second = await store.add(PortForwardFixtures.forward("b", forwardPort: 9090))
+    rig.backend.failStopping("b")
+    await actions.remove([first, second])
+    #expect(
+      rig.notifications.notifications.map(\.spokenText)
+        == ["Error occurred stopping the port-forward from port 9090. The port-forward may still be active."])
+  }
+
   @Test func deleteAsksToStopForwardingFromTheLocalPortsThenRemoves() async throws {
     let rig = ServiceRig()
     let store = rig.service.store(for: rig.context)
