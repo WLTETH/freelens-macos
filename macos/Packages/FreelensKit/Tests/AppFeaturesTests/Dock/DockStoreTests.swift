@@ -242,6 +242,17 @@ private final class SlowStorage: ShellMessaging {
 }
 
 @MainActor
+@Suite struct DockTabRowTests {
+  @Test func shrinksTheTabsToTheirShareAndNotBelowTheMinimum() {
+    #expect(DockTabRow.widths(ideal: [80, 200], available: 500) == [120, 200])
+    #expect(DockTabRow.widths(ideal: [130, 300, 300], available: 530) == [130, 200, 200])
+    #expect(DockTabRow.widths(ideal: [300, 300, 300], available: 200) == [120, 120, 120])
+    #expect(DockWheelProbe.delta(x: 0, y: -1, precise: false) == 40)
+    #expect(DockWheelProbe.delta(x: 5, y: 1, precise: true) == nil)
+  }
+}
+
+@MainActor
 @Suite struct DockShortcutTests {
   @Test func matchesTheKeysOfTheElectronDock() {
     #expect(DockShortcut.match(keyCode: 53, flags: .shift) == .minimise)

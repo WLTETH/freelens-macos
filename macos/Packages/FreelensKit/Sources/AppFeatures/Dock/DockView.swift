@@ -111,30 +111,20 @@ struct DockView: View {
 /// The tabs, the "New tab" menu, and the full size and minimise buttons.
 struct DockTabBar: View {
   let store: DockStore
+  @State private var tabsWidth: Double = 0
+  @State private var offset: Double = 0
+  @State private var position = ScrollPosition()
 
   var body: some View {
     HStack(spacing: 8) {
-      if !store.tabs.isEmpty {
-        ScrollViewReader { proxy in
-          ScrollView(.horizontal) {
-            HStack(spacing: 0) {
-              ForEach(store.tabs) { tab in
-                DockTabItem(store: store, tab: tab)
-                  .id(tab.id)
-              }
-            }
-          }
-          .scrollIndicators(.never)
-          .fixedSize(horizontal: false, vertical: true)
-          .onChange(of: store.selectedTabId, initial: true) { _, id in
-            if let id { proxy.scrollTo(id) }
-          }
-          .accessibilityLabel("Dock tabs")
+      // The reader takes the width that is left, whatever the tabs in it need.
+      GeometryReader { geometry in
+        HStack(spacing: 8) {
+          if !store.tabs.isEmpty { tabs(in: geometry.size.width) }
+          newTabMenu
+          Spacer(minLength: 0)
         }
-        .layoutPriority(1)
       }
-      newTabMenu
-      Spacer(minLength: 0)
       if !store.tabs.isEmpty {
         button(
           store.fullSize ? "Exit full size mode" : "Fit to window",
@@ -146,6 +136,36 @@ struct DockTabBar: View {
       }
     }
     .padding(.horizontal, 10)
+  }
+
+  /// The tabs share the width, down to 120 points each; then they scroll.
+  private func tabs(in width: Double) -> some View {
+    let available = max(0, width - (store.context?.center.newTabItems.isEmpty == false ? 32 : 0))
+    return ScrollViewReader { proxy in
+      ScrollView(.horizontal) {
+        DockTabRow(available: available) {
+          ForEach(store.tabs) { tab in
+            DockTabItem(store: store, tab: tab)
+              .id(tab.id)
+          }
+        }
+        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { tabsWidth = $0 }
+      }
+      .scrollIndicators(.never)
+      .scrollPosition($position)
+      .onScrollGeometryChange(for: Double.self) { Double($0.contentOffset.x) } action: { _, x in offset = x }
+      .frame(width: min(tabsWidth, available), height: tabBarHeight)
+      .background {
+        DockWheelProbe { delta in
+          position.scrollTo(x: min(max(0, offset + delta), max(0, tabsWidth - available)))
+        }
+      }
+      // Also after a change of the size, so that the selected tab stays in sight.
+      .onChange(of: [store.selectedTabId ?? "", "\(available)", "\(tabsWidth)"], initial: true) {
+        if let id = store.selectedTabId { proxy.scrollTo(id) }
+      }
+      .accessibilityLabel("Dock tabs")
+    }
   }
 
   @ViewBuilder private var newTabMenu: some View {
@@ -196,10 +216,8 @@ struct DockTabItem: View {
             .accessibilityHidden(true)
           Text(tab.title)
             .lineLimit(1)
-            .frame(maxWidth: 220, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: false)
         }
-        .frame(maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .contentShape(.rect)
       }
       .buttonStyle(.plain)
@@ -223,7 +241,6 @@ struct DockTabItem: View {
       }
     }
     .padding(.horizontal, 10)
-    .frame(minWidth: 120, alignment: .leading)
     .frame(height: tabBarHeight)
     .foregroundStyle(isSelected && store.isOpen ? .primary : .secondary)
     .background(.quaternary.opacity((isSelected && store.isOpen) || isHovered ? 1 : 0))
