@@ -52,7 +52,7 @@ public final class ClusterFrameModel {
   @ObservationIgnored private var userStoreSync: CoreStoreSync?
   @ObservationIgnored private var updateTasks: [String: Task<Void, Never>] = [:]
   @ObservationIgnored private var sessions: [String: ClusterSession] = [:]
-  @ObservationIgnored private var openedClusterId: String?
+  @ObservationIgnored private(set) var openedClusterId: String?
   @ObservationIgnored private var pendingOpen: String?
   /// The cluster main was last told is visible. `nil` is none.
   @ObservationIgnored private var announcedCluster: String?
