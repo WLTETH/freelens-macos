@@ -32,7 +32,9 @@ final class TerminalSessions {
     }
     let session = TerminalSession(channel: channel)
     session.openLink = { [weak center] in center?.shell?.openURL($0) }
-    // A tab of a dock closes when its session ends; the terminal page keeps its tab.
+    // A tab of a dock closes when its session ends; the terminal page keeps its tab. A broken
+    // connection keeps the tab, and the channel connects again. So there is no "Restart session":
+    // Electron draws it only for a session that ended cleanly, whose tab it closes at once.
     if let clusterId {
       channel.closed = { [weak center] in center?.store(for: clusterId).closeTab(tabId) }
     }

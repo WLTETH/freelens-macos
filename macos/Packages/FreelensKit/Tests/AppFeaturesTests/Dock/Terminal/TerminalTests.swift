@@ -154,6 +154,23 @@ private final class Harness {
 }
 
 @MainActor
+@Suite struct TerminalSessionTests {
+  @Test func onlyASessionThatEndedClosesItsTab() {
+    let sessions = TerminalSessions()
+    let center = DockCenter(kinds: [TerminalDockTab.tabKind(sessions: sessions)])
+    let store = center.store(for: "c1")
+    let tab = store.createTab(kind: TerminalDockTab.kind, title: "Terminal")
+    let session = sessions.session(clusterId: "c1", tabId: tab.id, stored: [:], center: center)
+    defer { sessions.close(clusterId: "c1", tabId: tab.id) }
+    // Without a connection with main the channel keeps trying, and the tab stays.
+    #expect(store.tabs.contains { $0.id == tab.id })
+
+    session.channel.closed()
+    #expect(!store.tabs.contains { $0.id == tab.id })
+  }
+}
+
+@MainActor
 @Suite struct TerminalQueryTests {
   private func path(_ stored: [String: JSONValue]) -> String {
     TerminalQuery.path(TerminalQuery.items(tabId: "t", stored: stored))
