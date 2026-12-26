@@ -47,7 +47,7 @@ struct DockView: View {
       Divider()
       DockTabBar(store: store)
         .frame(height: tabBarHeight)
-        .glassEffect(.regular, in: .rect)
+        .background { Color.clear.glassEffect(.regular, in: .rect) }
         .overlay(alignment: .top) { resizeEdge }
         .zIndex(1)
       if store.isOpen, let tab = store.selectedTab {

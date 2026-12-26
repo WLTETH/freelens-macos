@@ -105,7 +105,8 @@ public final class DockStore {
     saving = Task {
       while isDirty {
         isDirty = false
-        await persistence.save(state == DockState() ? nil : state.stored)
+        // `nil` alone would be the JSON `null`.
+        await persistence.save(state == DockState() ? Optional<JSONValue>.none : state.stored)
       }
       saving = nil
     }
