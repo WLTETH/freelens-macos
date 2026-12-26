@@ -1,0 +1,5 @@
+{
+  "channel": "helm:rollback",
+  "request": { "clusterId": "c-1", "name": "web", "namespace": "default", "revision": 9 },
+  "response": { "callWasSuccessful": false, "error": "Error: release has no 9" }
+}

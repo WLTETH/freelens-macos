@@ -24,6 +24,8 @@ final class NodeDrainSession: Identifiable {
   let id = UUID()
   let clusterId: String
   let node: String
+  /// The tab of the dock that shows the drain.
+  @ObservationIgnored fileprivate(set) var tabId: String?
   private(set) var lines: [NodeDrainLine] = []
   private(set) var state = State.running
   @ObservationIgnored fileprivate var task: Task<Void, Never>?
@@ -36,25 +38,27 @@ final class NodeDrainSession: Identifiable {
   var title: String { "Drain: \(node)" }
   var isRunning: Bool { state == .running }
 
+  /// Ctrl+C for this drain.
+  func stop() { task?.cancel() }
+
   fileprivate func append(_ line: NodeDrainLine) { lines.append(line) }
   fileprivate func finish(_ state: State) { self.state = state }
 }
 
-/// The drains that run in this run of the app, by cluster and node (`nodeDrainsInjectable`), and the one
-/// whose progress shows.
+/// The drains of this run of the app, by cluster and node (`nodeDrainsInjectable`). Each one shows
+/// in a tab of the dock.
 @MainActor
 @Observable
 final class NodeDrains {
   static let shared = NodeDrains()
 
-  /// The drain whose progress the sheet shows.
-  var shown: NodeDrainSession?
+  /// The docks that show the drains. The dock sets it.
+  @ObservationIgnored weak var docks: DockCenter?
   /// The random identifier of this installation of Freelens, which the mark of a drain carries.
   private(set) var installationId: String?
-  /// Where the sheet shows; only one host presents it.
-  let hosts = SheetHosts()
-
   private var running: [String: NodeDrainSession] = [:]
+  /// The drains by the tab that shows them, also the ones that ended.
+  private var tabs: [String: NodeDrainSession] = [:]
   @ObservationIgnored private var cleaned: Set<String> = []
 
   init() {}
@@ -77,17 +81,23 @@ final class NodeDrains {
 
   func setInstallationId(_ id: String) { installationId = id }
 
+  func session(tabId: String) -> NodeDrainSession? { tabs[tabId] }
+
   // MARK: Start and stop
 
-  /// Starts the drain of a node and shows its progress. A node that this run already drains shows its
-  /// progress instead.
+  /// Starts the drain of a node in a new tab of the dock. A node that this run already drains shows its
+  /// tab instead.
   @discardableResult
   func start(node: String, context: ResourceContext, sleep: (@Sendable (Duration) async throws -> Void)? = nil)
     -> NodeDrainSession?
   {
     let key = Self.key(context.clusterId, node)
-    if let existing = running[key] {
-      shown = existing
+    let dock = docks?.store(for: context.clusterId)
+    if let existing = running[key], existing.task?.isCancelled != true {
+      if let tabId = existing.tabId {
+        dock?.selectTab(tabId)
+        dock?.open()
+      }
       return existing
     }
     guard let installationId else {
@@ -99,7 +109,17 @@ final class NodeDrains {
     if let sleep { drainer.sleep = sleep }
     let notifications = context.resources.notifications
     running[key] = session
-    shown = session
+    let tab = dock?.createTab(
+      kind: "terminal", title: session.title,
+      extra: [
+        "nodeDrain": .object([
+          "node": .string(node), "requestedAt": .number((Date().timeIntervalSince1970 * 1000).rounded()),
+        ])
+      ])
+    if let tab {
+      session.tabId = tab.id
+      tabs[tab.id] = session
+    }
     session.task = Task { [weak self, drainer] in
       do {
         try await drainer.drain(node: node) { line in session.append(line) }
@@ -128,10 +148,19 @@ final class NodeDrains {
     await NodeDrainer(client: context.session.client, installationId: installationId).unmark(node: node)
   }
 
-  /// Closing the sheet of a drain that runs stops it, as closing its tab stops kubectl.
-  func close(_ session: NodeDrainSession) {
-    if session.isRunning { session.task?.cancel() }
-    if shown === session { shown = nil }
+  /// The terminals of a cluster that disconnects end, so its drains stop, and their tabs say that the
+  /// drain has ended.
+  func clusterDisconnected(_ clusterId: String) {
+    for (tabId, session) in tabs where session.clusterId == clusterId { tabClosed(tabId) }
+    for (key, session) in running where session.clusterId == clusterId {
+      session.stop()
+      running[key] = nil
+    }
+  }
+
+  /// Closing the tab of a drain that runs stops it, as it stops kubectl.
+  func tabClosed(_ tabId: String) {
+    tabs.removeValue(forKey: tabId)?.task?.cancel()
   }
 
   /// `unmarkStale`: removes the marks of this installation that no drain of this run stands behind, left by
@@ -175,85 +204,5 @@ struct SheetHost<Item: Identifiable, Sheet: View>: ViewModifier {
         } set: {
           item.wrappedValue = $0
         }, content: sheet)
-  }
-}
-
-// MARK: Progress sheet
-
-/// The progress of a drain: what kubectl would print, and Stop and Close.
-struct NodeDrainSheet: View {
-  let session: NodeDrainSession
-  let drains: NodeDrains
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Text(session.title)
-          .font(.headline)
-        Spacer()
-        statusLabel
-      }
-      ScrollViewReader { proxy in
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(session.lines.enumerated()), id: \.offset) { index, line in
-              Text(line.text)
-                .font(.system(.body, design: .monospaced))
-                .foregroundStyle(line.isError ? AnyShapeStyle(StatusTone.error.text) : AnyShapeStyle(.primary))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-                .id(index)
-            }
-          }
-          .padding(8)
-        }
-        .onChange(of: session.lines.count) {
-          proxy.scrollTo(session.lines.count - 1, anchor: .bottom)
-        }
-      }
-      .frame(minWidth: 560, minHeight: 260)
-      .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-      .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-      .accessibilityLabel("Output of the drain")
-      HStack {
-        if session.isRunning {
-          Button("Stop draining") { session.task?.cancel() }
-        }
-        Spacer()
-        Button(session.isRunning ? "Close and stop" : "Close") { drains.close(session) }
-          .keyboardShortcut(.cancelAction)
-          .help(session.isRunning ? "Closing stops the drain" : "")
-      }
-    }
-    .padding(20)
-  }
-
-  @ViewBuilder
-  private var statusLabel: some View {
-    switch session.state {
-    case .running:
-      HStack(spacing: 6) {
-        ProgressView().controlSize(.small)
-        Text("Draining")
-      }
-    case .drained:
-      Label("Drained", systemImage: "checkmark.circle")
-        .foregroundStyle(StatusTone.success.text)
-    case .stopped:
-      Label("Stopped", systemImage: "stop.circle")
-    case .failed:
-      Label("Failed", systemImage: "exclamationmark.triangle")
-        .foregroundStyle(StatusTone.error.text)
-    }
-  }
-}
-
-extension View {
-  /// The sheet of the drain that shows, on the view that hosts the sheets of the nodes.
-  func nodeDrainSheet(_ drains: NodeDrains = .shared) -> some View {
-    modifier(
-      SheetHost(hosts: drains.hosts, item: Binding { drains.shown } set: { drains.shown = $0 }) { session in
-        NodeDrainSheet(session: session, drains: drains)
-      })
   }
 }

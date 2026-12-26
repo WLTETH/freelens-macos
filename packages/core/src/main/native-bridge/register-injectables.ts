@@ -11,6 +11,7 @@ import applicationMenuClickChannelInjectable from "./application-menu-click-chan
 import catalogEntitiesChannelInjectable from "./catalog-entities-channel.injectable";
 import controlChannelHandlersInjectable from "./control-channel-handlers.injectable";
 import { registerInjectables as registerExtensionHostInjectables } from "./extension-host/register-injectables";
+import { registerInjectables as registerHelmInjectables } from "./helm/register-injectables";
 import ipcMainInvokeHandlersInjectable from "./ipc-main-invoke-handlers.injectable";
 import killSidecarGroupInjectable from "./kill-sidecar-group.injectable";
 import nativeBridgeServerInjectable from "./native-bridge-server.injectable";
@@ -139,6 +140,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
   }
   try {
     registerExtensionHostInjectables(di);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    registerHelmInjectables(di);
   } catch (e) {
     /* Ignore duplicate registration */
   }

@@ -1,0 +1,8 @@
+{
+  "channel": "helm:chart-readme",
+  "request": { "repo": "bitnami", "chart": "nginx", "version": "18.2.4" },
+  "response": {
+    "callWasSuccessful": true,
+    "response": "# NGINX\n\nNGINX Open Source is a web server.\n\n## Install\n\n```console\nhelm install my-release bitnami/nginx\n```\n"
+  }
+}

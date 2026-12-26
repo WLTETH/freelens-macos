@@ -1,0 +1,25 @@
+{
+  "channel": "helm:release-history",
+  "request": { "clusterId": "c-1", "name": "web", "namespace": "default" },
+  "response": {
+    "callWasSuccessful": true,
+    "response": [
+      {
+        "revision": 1,
+        "updated": "2026-11-01T10:00:00.123456+01:00",
+        "status": "superseded",
+        "chart": "nginx-18.2.3",
+        "app_version": "1.27.2",
+        "description": "Install complete"
+      },
+      {
+        "revision": 2,
+        "updated": "2026-11-18T07:00:00.654321+01:00",
+        "status": "deployed",
+        "chart": "nginx-18.2.4",
+        "app_version": "1.27.2",
+        "description": "Upgrade complete"
+      }
+    ]
+  }
+}

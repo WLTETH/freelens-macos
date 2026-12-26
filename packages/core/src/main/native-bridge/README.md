@@ -60,6 +60,26 @@ plain data. A result of `undefined` is `null`.
 | `tray-menu`              | subscribe | The visible items of the tray menu as a flat list in their order, at once and on each change. An item has `id`, `parentId` (`null` at the top), `enabled`, and optional `label`, `tooltip` and `separator`.                                                                                                                                                                        |
 | `tray-menu:click`        | request   | `{ "id": "<id of a tray item>" }`. Runs the action of an enabled item and answers `null`.                                                                                                                                                                                                                                                                                          |
 
+The Helm channels answer with `{ "callWasSuccessful": true, "response": … }` or
+`{ "callWasSuccessful": false, "error": "<text of Helm>" }`, as the typed request
+channels do. They do what the `/v2/charts` and `/v2/releases` routes of main do.
+`list-helm-releases` and `get-helm-release` are typed request channels of main
+and need no entry here. Their sample answers, and those of the channels below,
+are in `macos/contract/fixtures/helm/`.
+
+| Channel                | Payload                                                                    | Response                                                                   |
+| ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `helm:charts`          | `{}`                                                                       | table of repository, chart name, list with the newest version of the chart |
+| `helm:chart-versions`  | `{ repo, chart }`                                                          | the versions of the chart                                                  |
+| `helm:chart-readme`    | `{ repo, chart, version? }`                                                | the readme as text                                                         |
+| `helm:chart-values`    | `{ repo, chart, version? }`                                                | the default values as text                                                 |
+| `helm:release-history` | `{ clusterId, name, namespace }`                                           | the revisions of the release                                               |
+| `helm:release-values`  | `{ clusterId, name, namespace, all? }`                                     | the values as YAML text                                                    |
+| `helm:install`         | `{ clusterId, chart, version, namespace, values, name?, forceConflicts? }` | `{ log, release: { name, namespace } }`                                    |
+| `helm:update`          | `{ clusterId, name, namespace, chart, version, values, forceConflicts? }`  | `{ log, release }`                                                         |
+| `helm:rollback`        | `{ clusterId, name, namespace, revision }`                                 | `null`                                                                     |
+| `helm:delete`          | `{ clusterId, name, namespace }`                                           | the text of Helm                                                           |
+
 ### Channels of the extension host
 
 The app relays these for the frame contexts of the extension host, which

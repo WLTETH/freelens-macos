@@ -1,0 +1,48 @@
+{
+  "channel": "get-helm-release",
+  "request": { "clusterId": "c-1", "releaseName": "web", "namespace": "default" },
+  "response": {
+    "callWasSuccessful": true,
+    "response": {
+      "name": "web",
+      "namespace": "default",
+      "version": 2,
+      "config": { "replicaCount": 2 },
+      "manifest": "---\n# Source: nginx/templates/svc.yaml\n",
+      "info": {
+        "first_deployed": "2026-11-01T10:00:00.123456+01:00",
+        "last_deployed": "2026-11-18T07:00:00.654321+01:00",
+        "deleted": "",
+        "description": "Upgrade complete",
+        "status": "deployed",
+        "notes": "NGINX is running.\nGet the address with kubectl."
+      },
+      "resources": [
+        {
+          "apiVersion": "v1",
+          "kind": "Service",
+          "metadata": { "name": "web-nginx", "namespace": "default", "uid": "u-1" }
+        },
+        {
+          "apiVersion": "apps/v1",
+          "kind": "Deployment",
+          "metadata": { "name": "web-nginx", "namespace": "default", "uid": "u-2" }
+        },
+        {
+          "apiVersion": "rbac.authorization.k8s.io/v1",
+          "kind": "ClusterRole",
+          "metadata": { "name": "web-reader", "uid": "u-3" }
+        }
+      ],
+      "listed": {
+        "name": "web",
+        "namespace": "default",
+        "revision": "2",
+        "updated": "2026-11-18T07:00:00.654321+01:00",
+        "status": "deployed",
+        "chart": "nginx-18.2.4",
+        "app_version": "1.27.2"
+      }
+    }
+  }
+}

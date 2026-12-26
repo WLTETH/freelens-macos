@@ -1,0 +1,43 @@
+{
+  "channel": "helm:update",
+  "request": {
+    "clusterId": "c-1",
+    "name": "web",
+    "namespace": "default",
+    "chart": "bitnami/nginx",
+    "version": "18.2.4",
+    "values": "replicaCount: 2\n",
+    "forceConflicts": true
+  },
+  "response": {
+    "callWasSuccessful": true,
+    "response": {
+      "log": "Release \"web\" has been upgraded. Happy Helming!\n",
+      "release": {
+        "name": "web",
+        "namespace": "default",
+        "version": 2,
+        "config": { "replicaCount": 2 },
+        "manifest": "---\n# Source: nginx/templates/svc.yaml\n",
+        "info": {
+          "first_deployed": "2026-11-01T10:00:00.123456+01:00",
+          "last_deployed": "2026-11-18T07:00:00.654321+01:00",
+          "deleted": "",
+          "description": "Upgrade complete",
+          "status": "deployed",
+          "notes": "NGINX is running."
+        },
+        "resources": [],
+        "listed": {
+          "name": "web",
+          "namespace": "default",
+          "revision": "2",
+          "updated": "2026-11-18T07:00:00.654321+01:00",
+          "status": "deployed",
+          "chart": "nginx-18.2.4",
+          "app_version": "1.27.2"
+        }
+      }
+    }
+  }
+}
