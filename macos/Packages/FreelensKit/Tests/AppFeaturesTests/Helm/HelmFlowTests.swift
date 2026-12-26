@@ -80,7 +80,7 @@ struct HelmFlowTests {
         ["v\(counter.next())"]
       }
     }
-    await waitUntil { api.state.withLock { $0.calls.count } >= 3 }
+    await waitUntilLoaded { api.state.withLock { $0.calls.count } >= 3 }
     task.cancel()
     #expect(api.state.withLock { $0.calls.count } >= 3)
   }
