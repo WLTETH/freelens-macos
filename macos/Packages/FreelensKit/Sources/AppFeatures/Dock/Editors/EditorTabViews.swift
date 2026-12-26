@@ -114,8 +114,13 @@ struct CreateResourceView: View {
           "\(result.kind) \(result.name) successfully created.",
           actions: [NotificationAction("Show \(result.name)") { showDetails(result) }])
       },
-      failed: { notifications?.showError($0, title: "Unknown error occurred while creating resources") })
+      failed: { Self.showFailure($0, in: notifications) })
     if done && andClose { context.dock.closeTab(tab.id) }
+  }
+
+  /// `showCheckedErrorNotification`: the error itself, and this text only for one without words.
+  static func showFailure(_ message: String, in notifications: NotificationStore?) {
+    notifications?.showError(message.isEmpty ? "Unknown error occurred while creating resources" : message)
   }
 
   private func showDetails(_ result: CreateResourceModel.Created) {

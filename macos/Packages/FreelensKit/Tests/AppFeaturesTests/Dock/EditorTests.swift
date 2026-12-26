@@ -4,6 +4,7 @@
  */
 
 import AppKit
+import DesignSystem
 import KubeKit
 import SidecarClient
 import Synchronization
@@ -317,5 +318,18 @@ private final class RestartingStorage: ShellMessaging {
     storage.start()
     await DockTabData.flush([data], within: .seconds(5))
     #expect(storage.state["create_resource"] == .object(["t1": "kind: Pod"]))
+  }
+}
+
+@MainActor
+@Suite struct CreateFailureTests {
+  @Test func aFailureShowsItsOwnTextAsElectronDoes() {
+    let notifications = NotificationStore()
+    CreateResourceView.showFailure("namespaces \"x\" not found", in: notifications)
+    CreateResourceView.showFailure("", in: notifications)
+    #expect(notifications.notifications.map(\.title) == [nil, nil])
+    #expect(
+      notifications.notifications.map { String($0.message.characters) }
+        == ["namespaces \"x\" not found", "Unknown error occurred while creating resources"])
   }
 }
