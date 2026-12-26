@@ -17,7 +17,7 @@ let package = Package(
     .library(name: "ExtensionBridge", targets: ["ExtensionBridge"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", .upToNextMinor(from: "1.18.0")),
+    .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", .upToNextMinor(from: "1.21.0")),
     // The YAML parser of the editors of the dock.
     .package(url: "https://github.com/jpsim/Yams.git", from: "6.0.0"),
   ],

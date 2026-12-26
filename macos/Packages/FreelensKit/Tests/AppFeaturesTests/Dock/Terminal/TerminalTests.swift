@@ -300,6 +300,24 @@ private final class AppStorageFake: ShellMessaging {
 }
 
 @MainActor
+@Suite struct TerminalOutputTests {
+  /// The inputs of GHSA-45h2-xwcc-qjvw and GHSA-ggcc-64xw-85x4, which stop or hang SwiftTerm 1.18.0.
+  @Test(.timeLimit(.minutes(1)), arguments: [
+    "\u{1b}Pq#99999999999999999999~\u{1b}\\",
+    "\u{1b}_Ga=d,d=r,x=1,y=4294967296\u{1b}\\",
+    "\u{1b}[5;5H\u{1b}_Ga=T,f=32,s=1,v=1,c=999999999999999999;AAD//w==\u{1b}\\",
+  ])
+  func hostileOutputIsHarmless(input: String) {
+    let session = TerminalSession(channel: TerminalChannel(open: { throw TerminalError.notConnected }))
+    defer { session.destroy() }
+    session.channel.write(input)
+    session.channel.write("\u{1b}[2J\u{1b}[Hstill here")
+    let line = session.view.getTerminal().getLine(row: 0)?.translateToString(trimRight: true)
+    #expect(line == "still here")
+  }
+}
+
+@MainActor
 @Suite struct StandaloneTerminalTabsTests {
   @Test func keepsTheTabsOfThePageInTheStorageOfTheApp() async {
     let storage = AppStorageFake()
