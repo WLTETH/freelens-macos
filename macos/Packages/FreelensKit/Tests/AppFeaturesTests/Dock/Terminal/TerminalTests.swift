@@ -5,6 +5,7 @@
 
 import AppKit
 import SidecarClient
+import SwiftTerm
 import Synchronization
 import Testing
 
@@ -222,6 +223,17 @@ private final class Harness {
   }
 }
 
+/// Keeps what a view sends to the shell.
+private final class SentText: TerminalViewDelegate {
+  var text = ""
+  func send(source: TerminalView, data: ArraySlice<UInt8>) { text += String(decoding: data, as: UTF8.self) }
+  func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
+  func setTerminalTitle(source: TerminalView, title: String) {}
+  func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
+  func scrolled(source: TerminalView, position: Double) {}
+  func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
+}
+
 @MainActor
 @Suite struct TerminalViewTests {
   @Test func resolvesTheColorsOfTheThemeAndItsVariant() {
@@ -266,6 +278,26 @@ private final class Harness {
     let text = String(decoding: view.getTerminal().getBufferAsData(), as: UTF8.self)
     #expect(text.trimmingCharacters(in: CharacterSet(charactersIn: " \n\0")) == "prompt$")
     #expect(view.getTerminal().getCursorLocation().y == 0 && view.getTerminal().getCursorLocation().x == 8)
+  }
+
+  @Test func pastesLineEndsAsReturnsAndKeepsTheBrackets() {
+    let session = TerminalSession(channel: TerminalChannel(open: { throw TerminalError.notConnected }))
+    defer { session.destroy() }
+    let recorder = SentText()
+    session.view.terminalDelegate = recorder
+    let pasteboard = NSPasteboard(name: .init("freelens-test-paste-\(UUID().uuidString)"))
+    defer { pasteboard.releaseGlobally() }
+    session.view.pasteboard = pasteboard
+    pasteboard.clearContents()
+    pasteboard.setString("a\r\nb\nc\u{1b}[201~", forType: .string)
+
+    session.view.paste(self)
+    #expect(recorder.text == "a\rb\rc\u{1b}[201~")
+
+    recorder.text = ""
+    session.view.feed(text: "\u{1b}[?2004h")
+    session.view.paste(self)
+    #expect(recorder.text == "\u{1b}[200~a\rb\rc\u{241b}[201~\u{1b}[201~")
   }
 
   @Test func copiesASelectionOnlyWhenAskedTo() {

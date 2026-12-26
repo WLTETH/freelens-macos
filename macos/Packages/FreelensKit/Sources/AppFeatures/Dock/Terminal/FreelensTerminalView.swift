@@ -52,6 +52,17 @@ final class FreelensTerminalView: TerminalView, DockKeyClaiming {
     pasteboard.setString(text, forType: .string)
   }
 
+  /// As `prepareTextForTerminal` and `bracketTextForPaste` of xterm: a line ends with `\r`, and the
+  /// pasted text cannot end a bracketed paste early.
+  override func paste(_ sender: Any) {
+    guard let text = pasteboard.string(forType: .string), !text.isEmpty else { return }
+    var data = text.replacingOccurrences(of: "\r\n", with: "\r").replacingOccurrences(of: "\n", with: "\r")
+    if terminal.bracketedPasteMode {
+      data = "\u{1b}[200~\(data.replacingOccurrences(of: "\u{1b}", with: "\u{241b}"))\u{1b}[201~"
+    }
+    send(txt: data)
+  }
+
   /// A right click pastes when copy on select is on; there is no menu, as in Electron.
   override func menu(for event: NSEvent) -> NSMenu? {
     if copyOnSelect, pasteboard.string(forType: .string)?.isEmpty == false { paste(self) }
