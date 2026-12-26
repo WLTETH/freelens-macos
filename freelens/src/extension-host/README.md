@@ -80,6 +80,10 @@ The types are `FrameTransportMessage` and `NativeTransportMessage` in
 `macos/contract/extension-host` has an example of each, and the registrations
 of the fixture extension and of an extension with every field.
 
+The app takes a message only from the main frame and from the origin of the
+frame, and applies the other rules of the "Security" section of the design,
+such as the one that keeps the page on its origin.
+
 - A `request` of the page goes to the sidecar only when its channel is one of
   `extension-host:open`, `post`, `invoke`, `part` and `take-part`, or `sync` on
   the synchronous path, and its `frame` is the id of this frame: `root` or the
