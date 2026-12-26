@@ -72,6 +72,27 @@ struct HelmModelTests {
     #expect(HelmRelease(name: "b", namespace: "n", updated: "").updatedDate == nil)
   }
 
+  @Test("The updated time of main, RFC 3339 with a fraction of one to nine digits, parses")
+  func updatedFromMain() throws {
+    let base = 1_794_981_600.0  // 2026-11-18T06:00:00Z
+    for (text, fraction) in [
+      ("2026-11-18T07:00:00+01:00", 0.0), ("2026-11-18T06:00:00.1Z", 0.1),
+      ("2026-11-18T07:00:00.654321+01:00", 0.654321), ("2026-11-18T06:00:00.123456789Z", 0.123456789),
+    ] {
+      let date = try #require(HelmRelease(name: "a", namespace: "n", updated: text).updatedDate, "\(text)")
+      #expect(abs(date.timeIntervalSince1970 - (base + fraction)) < 0.001, "\(text)")
+    }
+  }
+
+  @Test("Every release of the fixtures has an updated time that parses")
+  func fixtureTimes() throws {
+    let sample = try HelmFixtures.sample("releases")
+    guard case .array(let rows)? = sample.response["response"] else { throw HelmError("no rows") }
+    for row in rows {
+      #expect(HelmRelease(json: row)?.updatedDate != nil)
+    }
+  }
+
   @Test("Versions sort newest first, prereleases before their release")
   func semverOrder() {
     let sorted = HelmSemver.sortedNewestFirst(["1.0.0", "2.0.0-rc.1", "2.0.0", "1.10.0", "1.9.0", "junk"]) { $0 }

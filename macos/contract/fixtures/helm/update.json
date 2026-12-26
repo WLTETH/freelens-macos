@@ -32,7 +32,7 @@
           "name": "web",
           "namespace": "default",
           "revision": "2",
-          "updated": "2026-11-18 07:00:00.654321 +0100 CET",
+          "updated": "2026-11-18T07:00:00.654321+01:00",
           "status": "deployed",
           "chart": "nginx-18.2.4",
           "app_version": "1.27.2"

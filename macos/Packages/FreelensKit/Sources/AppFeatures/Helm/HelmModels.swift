@@ -179,14 +179,15 @@ public struct HelmRelease: Identifiable, Hashable, Sendable {
     return chart.replacingCharacters(in: range, with: "")
   }
 
-  /// The time of the last change. Helm writes `2019-11-26 10:58:09.123 +0300 MSK`; the time zone
-  /// name at the end is left out, as `getUpdated` does before it makes a date.
+  /// The time of the last change. Main sends `info.last_deployed`, which is RFC 3339 with fractions of
+  /// a second: `2026-11-18T07:00:00.654321+01:00`. The text of `helm ls`, `2019-11-26 10:58:09.123 +0300
+  /// MSK`, also parses; the time zone name at the end is left out, as `getUpdated` does.
   public var updatedDate: Date? { Self.parseUpdated(updated) }
 
   static func parseUpdated(_ text: String) -> Date? {
     let range = NSRange(text.startIndex..., in: text)
     guard let match = updatedExpression.firstMatch(in: text, range: range) else {
-      return ISO8601DateFormatter().date(from: text)
+      return HelmRelease.parseRevisionDate(text)
     }
     func group(_ index: Int) -> String? { Range(match.range(at: index), in: text).map { String(text[$0]) } }
     guard let year = group(1).flatMap(Int.init), let month = group(2).flatMap(Int.init),
@@ -269,9 +270,14 @@ extension HelmRelease {
     let fractional = ISO8601DateFormatter()
     fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     if let date = fractional.date(from: text) { return date }
-    // Helm writes up to nine digits of a second, which the formatter does not take.
-    let shortened = text.replacing(/(\.\d{3})\d+/) { $0.output.1 }
-    return fractional.date(from: shortened)
+    // Helm writes one to nine digits of a second (Go drops trailing zeros), where the formatter takes
+    // three: cut or pad the fraction, and add what the cut leaves out back.
+    guard let match = text.firstMatch(of: /\.(\d+)/) else { return nil }
+    let digits = String(match.output.1)
+    let milliseconds = String((digits + "000").prefix(3))
+    let rest = Double("0." + digits.dropFirst(3)) ?? 0
+    let normalised = text.replacingCharacters(in: match.range, with: "." + milliseconds)
+    return fractional.date(from: normalised).map { $0.addingTimeInterval(rest / 1000) }
   }
 }
 
