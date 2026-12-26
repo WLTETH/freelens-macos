@@ -3,7 +3,7 @@
  * Licensed under MIT License. See LICENSE in root directory for more information.
  */
 
-import Foundation
+import AppKit
 import KubeKit
 import SidecarClient
 import Synchronization
@@ -236,6 +236,36 @@ private func ordered(_ json: String) throws -> KubeOrderedValue {
       let template = TemplateGroup.builtIn.options.first { $0.label == file.deletingPathExtension().lastPathComponent }
       #expect(template?.value == (try String(contentsOf: file, encoding: .utf8)))
     }
+  }
+
+  @Test func theMinimapFollowsThePreferencesAndScrollsTheEditor() {
+    let surface = YAMLEditorSurface()
+    let minimap = surface.view.minimap
+    func apply(_ stored: JSONValue?) {
+      surface.apply(EditorConfiguration(stored: stored))
+      surface.view.layoutSubtreeIfNeeded()
+    }
+    surface.view.frame = NSRect(x: 0, y: 0, width: 600, height: 300)
+    apply(nil)
+    surface.show((0..<2000).map { "key\($0): value" }.joined(separator: "\n"))
+    #expect(!minimap.isHidden && minimap.frame.minX == 520 && surface.scroll.frame.maxX == 520)
+    #expect(!minimap.isAccessibilityElement() && minimap.isAccessibilityHidden())
+    #expect(minimap.lineCount == 2000)
+    #expect(minimap.visibleLines.first == 0 && minimap.slider.minY == 0)
+
+    minimap.press(at: 200)
+    let clicked = minimap.visibleLines.first
+    #expect(clicked > 50 && clicked < 150)
+    minimap.drag(to: 260)
+    #expect(minimap.visibleLines.first > clicked + 100)
+    minimap.drag(to: 10_000)
+    #expect(minimap.visibleLines.first + minimap.visibleLines.count >= 1999)
+    #expect(minimap.slider.maxY <= 302)
+
+    apply(.object(["minimap": .object(["side": "left"])]))
+    #expect(minimap.frame.minX == 0 && surface.scroll.frame.minX == 80)
+    apply(.object(["minimap": .object(["enabled": .bool(false)])]))
+    #expect(minimap.isHidden && surface.scroll.frame.width == 600)
   }
 
   @Test func theEditorShowsTheUndoneText() {

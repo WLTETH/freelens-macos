@@ -13,6 +13,8 @@ final class YAMLEditorSurface: NSObject, NSTextViewDelegate, @preconcurrency NST
   let scroll: NSScrollView
   let textView: CodeTextView
   private let ruler: LineNumberRuler
+  /// The editor with its minimap, which a view shows.
+  let view: EditorContainerView
   var onChange: (String) -> Void = { _ in }
   private var font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
   private var errorRange: NSRange?
@@ -23,6 +25,7 @@ final class YAMLEditorSurface: NSObject, NSTextViewDelegate, @preconcurrency NST
   override init() {
     (scroll, textView) = CodeTextView.scrollable(CodeTextView.self)
     ruler = LineNumberRuler(scrollView: scroll, textView: textView)
+    view = EditorContainerView(scroll: scroll, textView: textView)
     super.init()
     textView.allowsUndo = true
     textView.usesFindBar = true
@@ -39,6 +42,8 @@ final class YAMLEditorSurface: NSObject, NSTextViewDelegate, @preconcurrency NST
     let size = settings.fontSize > 0 ? settings.fontSize : 12
     let font =
       NSFont(name: settings.fontFamily, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+    view.showMinimap(settings.minimapEnabled)
+    view.minimapSide = settings.minimapSide ?? "right"
     textView.tabSize = Int(settings.tabSize)
     ruler.mode = settings.lineNumbers
     scroll.rulersVisible = settings.lineNumbers != "off"
@@ -50,6 +55,7 @@ final class YAMLEditorSurface: NSObject, NSTextViewDelegate, @preconcurrency NST
       YAMLHighlighter.highlight(storage, in: NSRange(location: 0, length: storage.length))
     }
     ruler.reload()
+    view.minimap.textChanged()
   }
 
   /// Shows a text from outside the editor, such as a template or the loaded values. It can be
@@ -112,6 +118,7 @@ final class YAMLEditorSurface: NSObject, NSTextViewDelegate, @preconcurrency NST
     errorRange = nil
     YAMLHighlighter.highlight(textStorage, in: editedRange)
     ruler.reload()
+    view.minimap.textChanged()
   }
 }
 
@@ -131,10 +138,10 @@ struct YAMLEditor: NSViewRepresentable {
 
   func makeNSView(context: Context) -> NSView {
     let container = NSView()
-    let scroll = context.coordinator.scroll
-    scroll.frame = container.bounds
-    scroll.autoresizingMask = [.width, .height]
-    container.addSubview(scroll)
+    let editor = context.coordinator.view
+    editor.frame = container.bounds
+    editor.autoresizingMask = [.width, .height]
+    container.addSubview(editor)
     if focuses {
       let textView = context.coordinator.textView
       Task { @MainActor in textView.window?.makeFirstResponder(textView) }
