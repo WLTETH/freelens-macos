@@ -58,6 +58,10 @@ final class PortForwardStore {
     await task.value
   }
 
+  /// The ids of the forwards that did not start at launch. They stay active in the saved list until
+  /// the user starts, stops, changes or removes them.
+  private var retryAtLaunch: Set<String> = []
+
   private func restore() async {
     guard let saved = await persistence.load(), !saved.isEmpty else { return }
     Self.logger.info("starting saved port-forwards")
@@ -66,7 +70,11 @@ final class PortForwardStore {
     let starting = saved.filter { $0.status == .active }.map { forward in Task { @MainActor in await self.add(forward) } }
     var results: [ForwardedPort] = []
     for task in starting { results.append(await task.value) }
-    if results.contains(where: { $0.status == .disabled }) {
+    let failed = results.filter { $0.status == .disabled }
+    if !failed.isEmpty {
+      // Saved as active still, so that the next launch tries them again, as the Electron app does.
+      retryAtLaunch.formUnion(failed.map(\.id))
+      changed()
       notifyError("One or more port-forwards could not be started")
     }
   }
@@ -101,6 +109,7 @@ final class PortForwardStore {
   /// - Throws: when the forward is not in the list.
   func modify(_ forward: ForwardedPort, desiredPort: Int) async throws -> ForwardedPort {
     guard var current = find(forward) else { throw PortForwardError.notFound }
+    retryAtLaunch.remove(current.id)
     let wasActive = current.status == .active
     if wasActive {
       // Assume it stopped when this fails, and start it again.
@@ -129,6 +138,7 @@ final class PortForwardStore {
       Self.logger.warning("Error getting port-forward: port-forward not found")
       return Removal()
     }
+    retryAtLaunch.remove(current.id)
     var removal = Removal()
     do {
       try await stop(forward)
@@ -158,6 +168,7 @@ final class PortForwardStore {
       Self.logger.warning("Error getting port-forward: port-forward not found")
       return
     }
+    retryAtLaunch.remove(current.id)
     do {
       try await backend.stop(forward)
     } catch {
@@ -177,6 +188,7 @@ final class PortForwardStore {
   @discardableResult
   func start(_ forward: ForwardedPort) async throws -> ForwardedPort {
     guard var current = find(forward) else { throw PortForwardError.notFound }
+    retryAtLaunch.remove(current.id)
     do {
       let port = try await backend.start(current)
       if current.forwardPort != 0, port != current.forwardPort {
@@ -220,7 +232,11 @@ final class PortForwardStore {
 
   private func changed() {
     revision += 1
-    let snapshot = forwards
+    let snapshot = forwards.map { forward in
+      var saved = forward
+      if retryAtLaunch.contains(forward.id) { saved.status = .active }
+      return saved
+    }
     let previous = saving
     let persistence = persistence
     // One save after the other, so that the last list is the one the file ends with.
