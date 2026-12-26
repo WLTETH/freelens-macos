@@ -47,6 +47,9 @@ final class FakeHelmAPI: HelmAPI {
     var releasesByNamespace: [String: [HelmRelease]] = [:]
     var history: [HelmReleaseRevision] = []
     var failure: String?
+    /// With a failure set, only the calls that start with one of these fail; all of them when empty.
+    var failOnly: [String] = []
+    var details: HelmReleaseDetails?
     var calls: [String] = []
     var installs: [HelmInstallRequest] = []
     var updates: [HelmUpdateRequest] = []
@@ -59,7 +62,9 @@ final class FakeHelmAPI: HelmAPI {
   private func record(_ call: String) throws {
     try state.withLock { state in
       state.calls.append(call)
-      if let failure = state.failure { throw HelmError(failure) }
+      if let failure = state.failure, state.failOnly.isEmpty || state.failOnly.contains(where: call.hasPrefix) {
+        throw HelmError(failure)
+      }
     }
   }
 
@@ -91,7 +96,9 @@ final class FakeHelmAPI: HelmAPI {
   }
 
   func release(clusterId: String, name: String, namespace: String) async throws -> HelmReleaseDetails {
-    throw HelmError("not used")
+    try record("release \(namespace)/\(name)")
+    guard let details = state.withLock({ $0.details }) else { throw HelmError("not used") }
+    return details
   }
 
   func history(clusterId: String, name: String, namespace: String) async throws -> [HelmReleaseRevision] {

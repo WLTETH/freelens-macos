@@ -53,7 +53,10 @@ public final class HelmReleasesModel {
       }
     }
     guard mine == generation, !Task.isCancelled else { return }
-    releases = lists.flatMap { $0 }
+    // A list that failed everywhere leaves the rows of the list before it, as the doc of `failures` says.
+    if !lists.isEmpty || failures.isEmpty {
+      releases = lists.flatMap { $0 }
+    }
     self.failures = failures
     hasLoaded = true
   }
@@ -76,8 +79,10 @@ public final class HelmReleasesModel {
     filter: @escaping @MainActor () -> NamespaceFilter, interval: Duration = .seconds(5),
     fingerprint: @escaping @Sendable (NamespaceFilter) async -> [String]?
   ) async {
-    await reload(filter: filter())
+    // The fingerprint first: a change between the two reads then shows in the next poll, while the
+    // other order would take the new state as the one the list already has.
     var last = await fingerprint(filter())
+    await reload(filter: filter())
     while !Task.isCancelled {
       try? await Task.sleep(for: interval)
       guard !Task.isCancelled else { return }

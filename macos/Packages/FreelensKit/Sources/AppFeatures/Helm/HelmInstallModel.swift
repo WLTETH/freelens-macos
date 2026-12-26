@@ -28,6 +28,11 @@ public final class HelmInstallModel: Identifiable {
   public let namespaces: [String]
   public private(set) var versions: [HelmChart] = []
   public private(set) var isLoadingValues = false
+  /// Whether `values` are the ones of the chart. An install of other values, such as empty ones after a
+  /// failed request, would not be the install the user sees.
+  public private(set) var hasLoadedValues = false
+  /// Why the values did not load, or `nil`.
+  public private(set) var valuesError: String?
   public private(set) var phase = Phase.editing
   public private(set) var error: String?
   /// A YAML error from the editor of the values.
@@ -56,8 +61,11 @@ public final class HelmInstallModel: Identifiable {
     namespaces.contains(namespace) ? namespaces : [namespace] + namespaces
   }
 
-  /// The install can start: its values are not loading, and the editor found no YAML error.
-  public var canInstall: Bool { !isLoadingValues && phase == .editing && configurationError == nil }
+  /// The install can start: the values of the chart are loaded, and the editor found no YAML error. A
+  /// view or a dock tab that shows this model keeps the button off while this is false.
+  public var canInstall: Bool {
+    hasLoadedValues && !isLoadingValues && phase == .editing && configurationError == nil
+  }
 
   /// Loads the values of the chart at its version, and its versions (`load`).
   public func load() async {
@@ -74,9 +82,18 @@ public final class HelmInstallModel: Identifiable {
     valuesGeneration += 1
     let mine = valuesGeneration
     isLoadingValues = true
-    let text = (try? await api.values(repo: chart.repo, chart: chart.name, version: version)) ?? ""
-    guard mine == valuesGeneration else { return }
-    values = text
+    hasLoadedValues = false
+    do {
+      let text = try await api.values(repo: chart.repo, chart: chart.name, version: version)
+      guard mine == valuesGeneration else { return }
+      values = text
+      valuesError = nil
+      hasLoadedValues = true
+    } catch {
+      guard mine == valuesGeneration else { return }
+      values = ""
+      valuesError = "Failed to load the values: \(HelmChartsModel.describe(error))"
+    }
     configurationError = nil
     isLoadingValues = false
   }
@@ -136,6 +153,9 @@ public final class HelmUpgradeModel: Identifiable {
   public var configurationError: String?
   public private(set) var phase = Phase.loading
   public private(set) var error: String?
+  /// Why the values of the release did not load, or `nil`.
+  public private(set) var valuesError: String?
+  public private(set) var hasLoadedValues = false
   @ObservationIgnored public var onUpgraded: (@MainActor (HelmReleaseUpdate) -> Void)?
   @ObservationIgnored public var close: @MainActor () -> Void = {}
 
@@ -161,7 +181,7 @@ public final class HelmUpgradeModel: Identifiable {
     case .editing, .upgraded: isIdle = true
     case .loading, .upgrading: isIdle = false
     }
-    return isIdle && selectedVersion != nil && configurationError == nil
+    return isIdle && hasLoadedValues && selectedVersion != nil && configurationError == nil
   }
 
   public func select(_ version: HelmChart) {
@@ -170,15 +190,24 @@ public final class HelmUpgradeModel: Identifiable {
 
   /// Loads the versions of the chart of the release and the values it has (`upgradeChartModel`).
   public func load() async {
-    async let stored = try? await api.releaseValues(
-      clusterId: clusterId, name: release.name, namespace: release.namespace, all: true)
+    async let stored = Result {
+      try await api.releaseValues(clusterId: clusterId, name: release.name, namespace: release.namespace, all: true)
+    }
     do {
       versions = try await HelmReleaseVersions.versions(of: release, api: api)
     } catch {
       self.error = HelmChartsModel.describe(error)
     }
     selectedVersion = versions.first
-    values = (await stored) ?? ""
+    switch await stored {
+    case .success(let text):
+      values = text
+      valuesError = nil
+      hasLoadedValues = true
+    case .failure(let failure):
+      values = ""
+      valuesError = "Failed to load the values: \(HelmChartsModel.describe(failure))"
+    }
     phase = .editing
   }
 

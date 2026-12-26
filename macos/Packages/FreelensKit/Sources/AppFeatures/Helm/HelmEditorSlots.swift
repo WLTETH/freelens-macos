@@ -20,10 +20,13 @@ public final class HelmEditorSlots {
   public var valuesEditor: (@MainActor (_ text: Binding<String>, _ onError: @escaping (String?) -> Void) -> AnyView)?
 
   /// Opens the install of a chart in a dock tab. Show `HelmInstallView(model:)` in it, and call
-  /// `model.close` when the tab closes. Without it the install opens in a sheet.
+  /// `model.close` when the tab closes. Without it the install opens in a sheet. A tab that draws its
+  /// own button must keep it off while `model.canInstall` is false, and show `model.valuesError`: the
+  /// values did not load, and an install of empty ones is not what the user sees.
   public var openInstall: (@MainActor (HelmInstallModel) -> Void)?
 
-  /// Opens the upgrade of a release in a dock tab, as `openInstall` does for an install.
+  /// Opens the upgrade of a release in a dock tab, as `openInstall` does for an install. The button
+  /// follows `model.canUpgrade` and the tab shows `model.valuesError`.
   public var openUpgrade: (@MainActor (HelmUpgradeModel) -> Void)?
 
   public init() {}

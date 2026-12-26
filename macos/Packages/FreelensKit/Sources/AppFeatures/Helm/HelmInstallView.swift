@@ -57,7 +57,7 @@ public struct HelmInstallView: View {
           }
         Toggle("Force conflicts", isOn: $model.forceConflicts)
       }
-      if let error = model.configurationError ?? model.error {
+      if let error = model.configurationError ?? model.valuesError ?? model.error {
         Label(error, systemImage: "exclamationmark.triangle.fill")
           .foregroundStyle(StatusTone.error.text)
           .textSelection(.enabled)
@@ -163,7 +163,7 @@ public struct HelmUpgradeView: View {
         .disabled(model.versions.isEmpty)
         Toggle("Force conflicts", isOn: $model.forceConflicts)
       }
-      if let error = model.configurationError ?? model.error {
+      if let error = model.configurationError ?? model.valuesError ?? model.error {
         Label(error, systemImage: "exclamationmark.triangle.fill")
           .foregroundStyle(StatusTone.error.text)
           .textSelection(.enabled)

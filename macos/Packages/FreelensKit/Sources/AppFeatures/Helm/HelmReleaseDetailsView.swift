@@ -102,6 +102,12 @@ struct HelmReleaseDetailsView: View {
         }
       )
       .disabled(model.isLoadingValues)
+      if let error = model.valuesError {
+        Label(error, systemImage: "exclamationmark.triangle.fill")
+          .foregroundStyle(StatusTone.error.text)
+          .textSelection(.enabled)
+          .accessibilityIdentifier("helm-release-values-error")
+      }
       HelmValuesEditor(text: $model.values)
         .frame(minHeight: 228)
         .opacity(model.isLoadingValues ? 0.5 : 1)
@@ -115,7 +121,7 @@ struct HelmReleaseDetailsView: View {
         }
       }
       .buttonStyle(.borderedProminent)
-      .disabled(model.isLoadingValues || model.isSaving)
+      .disabled(!model.canSave)
       .accessibilityIdentifier("helm-release-configuration-save-button")
     }
   }

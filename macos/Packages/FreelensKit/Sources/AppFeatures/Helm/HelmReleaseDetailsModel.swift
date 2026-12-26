@@ -21,6 +21,11 @@ public final class HelmReleaseDetailsModel {
   public private(set) var onlyUserSuppliedValues = false
   public private(set) var isLoadingValues = false
   public private(set) var isSaving = false
+  /// Whether `values` are the ones of the release. Saving other values, such as empty ones after a
+  /// failed request, would upgrade the release without its configuration.
+  public private(set) var hasLoadedValues = false
+  /// Why the values did not load, or `nil`.
+  public private(set) var valuesError: String?
 
   @ObservationIgnored private let api: any HelmAPI
   @ObservationIgnored private var valuesGeneration = 0
@@ -49,14 +54,28 @@ public final class HelmReleaseDetailsModel {
     await loadValues()
   }
 
+  /// Saving is possible: the release and its values are loaded. A view keeps its Save button off while
+  /// this is false.
+  public var canSave: Bool { details != nil && hasLoadedValues && !isLoadingValues && !isSaving }
+
   /// Reads the values again, which drops what the user typed. A later call makes an earlier one void.
   func loadValues() async {
     valuesGeneration += 1
     let mine = valuesGeneration
     isLoadingValues = true
-    let text = (try? await api.releaseValues(clusterId: clusterId, name: name, namespace: namespace, all: !onlyUserSuppliedValues)) ?? ""
-    guard mine == valuesGeneration else { return }
-    values = text
+    hasLoadedValues = false
+    do {
+      let text = try await api.releaseValues(
+        clusterId: clusterId, name: name, namespace: namespace, all: !onlyUserSuppliedValues)
+      guard mine == valuesGeneration else { return }
+      values = text
+      valuesError = nil
+      hasLoadedValues = true
+    } catch {
+      guard mine == valuesGeneration else { return }
+      values = ""
+      valuesError = "Failed to load the values: \(HelmChartsModel.describe(error))"
+    }
     isLoadingValues = false
   }
 
@@ -65,6 +84,7 @@ public final class HelmReleaseDetailsModel {
   /// app waits without end when no repository has the chart; this one says so.
   public func save() async throws -> HelmReleaseUpdate {
     guard let release = details?.release else { throw HelmError("The release is not loaded") }
+    guard canSave else { throw HelmError(valuesError ?? "The values are not loaded") }
     isSaving = true
     defer { isSaving = false }
     let versions = try await HelmReleaseVersions.versions(of: release, api: api)
@@ -113,6 +133,8 @@ public final class HelmRollbackModel: Identifiable {
   public private(set) var isRollingBack = false
   public private(set) var failure: String?
   public var selectedRevision: Int?
+  /// Called after a rollback, so that the list of releases loads again (`rollback-release`).
+  @ObservationIgnored public var onRolledBack: (@MainActor () async -> Void)?
 
   @ObservationIgnored private let api: any HelmAPI
   @ObservationIgnored private let clusterId: String
@@ -145,5 +167,6 @@ public final class HelmRollbackModel: Identifiable {
     defer { isRollingBack = false }
     try await api.rollback(
       clusterId: clusterId, name: release.name, namespace: release.namespace, revision: revision.revision)
+    await onRolledBack?()
   }
 }

@@ -59,6 +59,7 @@ struct HelmFlowTests {
     api.state.withLock { $0.failure = "boom" }
     await model.reload(filter: everything)
     #expect(model.failures == ["boom"])
+    #expect(model.releases.map(\.id) == ["default/web", "data/db"])
   }
 
   @Test("Removing a release deletes it and lists again")
@@ -173,16 +174,118 @@ struct HelmFlowTests {
     #expect(api.state.withLock { $0.rollbacks } == [1])
   }
 
+  private func loadedDetails() throws -> HelmReleaseDetails {
+    let sample = try HelmFixtures.sample("release")
+    return try #require(HelmReleaseDetails(json: sample.response["response"] ?? .null))
+  }
+
   @Test("Saving values upgrades to the version in use, from the repository that has it")
   func saveValues() async throws {
     let api = fake()
-    api.state.withLock { state in
-      state.releases = []
+    api.state.withLock { $0.details = try? loadedDetails() }
+    let model = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "default", api: api)
+    await model.load()
+    #expect(model.canSave)
+    model.values = "replicaCount: 3\n"
+    let update = try await model.save()
+    #expect(update.name == "web")
+    let sent = try #require(api.state.withLock { $0.updates.first })
+    #expect(sent.repo == "bitnami")
+    #expect(sent.chart == "nginx")
+    #expect(sent.version == "18.2.4")
+    #expect(sent.values == "replicaCount: 3\n")
+  }
+
+  @Test("Save stays off, and saves nothing, when the values of the release did not load")
+  func saveBlockedWithoutValues() async throws {
+    let api = fake()
+    api.state.withLock {
+      $0.details = try? loadedDetails()
+      $0.failure = "values boom"
+      $0.failOnly = ["release-values"]
+    }
+    let model = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "default", api: api)
+    #expect(!model.canSave)
+    await model.load()
+    #expect(!model.canSave)
+    #expect(model.valuesError?.contains("values boom") == true)
+    await #expect(throws: HelmError.self) { try await model.save() }
+    #expect(api.state.withLock { $0.updates.isEmpty })
+    api.state.withLock { $0.failure = nil }
+    await model.setOnlyUserSuppliedValues(true)
+    #expect(model.canSave)
+    #expect(model.valuesError == nil)
+  }
+
+  @Test("Upgrade stays off when the values of the release did not load")
+  func upgradeBlockedWithoutValues() async {
+    let api = fake()
+    api.state.withLock {
+      $0.failure = "values boom"
+      $0.failOnly = ["release-values"]
     }
     let release = HelmRelease(name: "web", namespace: "default", chart: "nginx-18.2.4")
-    #expect(HelmReleaseVersions.repository(of: release, in: api.state.withLock { $0.versions["bitnami/nginx"]! }) == "bitnami")
-    let versions = try await HelmReleaseVersions.versions(of: release, api: api)
-    #expect(versions.first?.version == "18.3.0")
+    let model = HelmUpgradeModel(clusterId: "c-1", release: release, api: api)
+    await model.load()
+    #expect(model.selectedVersion != nil)
+    #expect(!model.canUpgrade)
+    #expect(model.valuesError?.contains("values boom") == true)
+    await model.upgrade()
+    #expect(api.state.withLock { $0.updates.isEmpty })
+  }
+
+  @Test("Install stays off when the values of the chart did not load, and a version that loads turns it on")
+  func installBlockedWithoutValues() async {
+    let api = fake()
+    api.state.withLock {
+      $0.failure = "values boom"
+      $0.failOnly = ["values "]
+    }
+    let model = HelmInstallModel(
+      clusterId: "c-1", chart: HelmChart(name: "nginx", version: "18.2.4", repo: "bitnami"), api: api)
+    #expect(!model.canInstall)
+    await model.load()
+    #expect(!model.canInstall)
+    #expect(model.valuesError?.contains("values boom") == true)
+    await model.install()
+    #expect(api.state.withLock { $0.installs.isEmpty })
+    api.state.withLock { $0.failure = nil }
+    await model.select(version: "18.3.0")
+    #expect(model.canInstall)
+    #expect(model.valuesError == nil)
+  }
+
+  @Test("A rollback lists the releases again")
+  func rollbackReloads() async throws {
+    let api = fake()
+    let release = HelmRelease(name: "web", namespace: "default", revision: "2", chart: "nginx-18.2.4")
+    let model = HelmRollbackModel(clusterId: "c-1", release: release, api: api)
+    var reloaded = false
+    model.onRolledBack = {
+      // The rollback is done when the list loads again.
+      reloaded = api.state.withLock { $0.rollbacks == [1] }
+    }
+    await model.load()
+    model.selectedRevision = 1
+    try await model.rollback()
+    #expect(reloaded)
+  }
+
+  @Test("The poll reads the fingerprint before the first list")
+  func pollReadsFingerprintFirst() async {
+    let api = fake()
+    let model = HelmReleasesModel(clusterId: "c-1", api: api)
+    let seen = Counter()
+    let first = FirstCall()
+    let task = Task {
+      await model.run(filter: { self.everything }, interval: .milliseconds(10)) { _ in
+        first.record(listedAlready: !api.state.withLock { $0.calls.isEmpty })
+        return ["v\(seen.next())"]
+      }
+    }
+    await waitUntilLoaded { model.hasLoaded }
+    task.cancel()
+    #expect(first.listedAlready == false)
   }
 
   @Test("The remove question names the release")
@@ -209,5 +312,20 @@ private final class Counter: @unchecked Sendable {
     defer { value.unlock() }
     count += 1
     return count
+  }
+}
+
+private final class FirstCall: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value: Bool?
+  func record(listedAlready: Bool) {
+    lock.lock()
+    defer { lock.unlock() }
+    if value == nil { value = listedAlready }
+  }
+  var listedAlready: Bool? {
+    lock.lock()
+    defer { lock.unlock() }
+    return value
   }
 }

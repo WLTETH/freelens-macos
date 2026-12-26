@@ -183,8 +183,9 @@ struct HelmReleasesPage: View {
       items.append(
         ObjectMenuItem(id: "rollback-helm-release", title: "Rollback", systemImage: "clock.arrow.circlepath") {
           context.navigate(toPage: HelmRoutes.releases)
-          editors.present(
-            rollback: HelmRollbackModel(clusterId: context.clusterId, release: release, api: api))
+          let rollback = HelmRollbackModel(clusterId: context.clusterId, release: release, api: api)
+          rollback.onRolledBack = { await reload() }
+          editors.present(rollback: rollback)
         })
     }
     items.append(
