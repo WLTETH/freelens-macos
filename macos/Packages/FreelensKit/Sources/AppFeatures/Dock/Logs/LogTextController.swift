@@ -67,6 +67,7 @@ final class LogTextController: NSObject {
     } else if next == lines {
       return
     }
+    if insert(next, into: storage, format: format) { return }
     // The oldest lines can be gone, and what followed them changed only near the end.
     let dropped = next.first.flatMap { lines.firstIndex(of: $0) } ?? lines.count
     var kept = 0
@@ -87,11 +88,7 @@ final class LogTextController: NSObject {
     storage.replaceCharacters(in: tail, with: added)
     storage.deleteCharacters(in: NSRange(location: 0, length: head))
     storage.endEditing()
-    lines = next
-    lengths = newLengths
-    matches = []
-    active = nil
-    highlighted = []
+    shows(next, newLengths)
 
     if follows {
       scrollToEnd()
@@ -99,6 +96,63 @@ final class LogTextController: NSObject {
       // Older lines came in front: the line that was first stays in sight.
       textView.scrollRangeToVisible(NSRange(location: lengths.prefix(index).reduce(0, +), length: 0))
     }
+  }
+
+  /// The case where every shown line stays, as when older lines load, in front of them or between
+  /// those of other pods: only the new lines are written. False when a shown line is gone.
+  private func insert(_ next: [String], into storage: NSTextStorage, format: (String) -> String) -> Bool {
+    guard !lines.isEmpty, next.count >= lines.count else { return false }
+    var isNew = [Bool](repeating: true, count: next.count)
+    var old = 0
+    for (index, line) in next.enumerated() where old < lines.count && line == lines[old] {
+      isNew[index] = false
+      old += 1
+    }
+    guard old == lines.count else { return false }
+
+    let first = lines[0]
+    var newLengths: [Int] = []
+    newLengths.reserveCapacity(next.count)
+    var location = 0
+    var index = 0
+    old = 0
+    storage.beginEditing()
+    while index < next.count {
+      if isNew[index] {
+        let added = NSMutableAttributedString()
+        while index < next.count, isNew[index] {
+          let piece = text(format(next[index]))
+          newLengths.append(piece.length)
+          added.append(piece)
+          index += 1
+        }
+        storage.insert(added, at: location)
+        location += added.length
+      } else {
+        newLengths.append(lengths[old])
+        location += lengths[old]
+        old += 1
+        index += 1
+      }
+    }
+    storage.endEditing()
+    let cameInFront = isNew[0]
+    shows(next, newLengths)
+
+    if follows {
+      scrollToEnd()
+    } else if cameInFront, let index = next.indices.first(where: { !isNew[$0] && next[$0] == first }) {
+      textView.scrollRangeToVisible(NSRange(location: newLengths.prefix(index).reduce(0, +), length: 0))
+    }
+    return true
+  }
+
+  private func shows(_ next: [String], _ newLengths: [Int]) {
+    lines = next
+    lengths = newLengths
+    matches = []
+    active = nil
+    highlighted = []
   }
 
   func scrollToEnd() {

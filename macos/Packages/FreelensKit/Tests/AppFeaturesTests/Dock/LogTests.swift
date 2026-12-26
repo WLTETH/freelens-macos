@@ -110,6 +110,21 @@ private func line(_ second: Int, _ text: String) -> String {
     #expect(controller.find("B") == 1)
   }
 
+  @Test func olderLinesAreTheOnlyOnesWritten() {
+    let controller = LogTextController()
+    var formatted: [String] = []
+    let format: (String) -> String = { line in
+      formatted.append(line)
+      return line
+    }
+    controller.show(["c", "d", "f"], key: "k", format: format)
+    formatted = []
+    // In front of the shown lines and, for the lines of another pod, between them.
+    controller.show(["a", "b", "c", "d", "e", "f", "g"], key: "k", format: format)
+    #expect(formatted == ["a", "b", "e", "g"])
+    #expect(controller.shownText == "a\nb\nc\nd\ne\nf\ng\n")
+  }
+
   @Test func readsTerminalColours() {
     let runs = ANSIText.runs("a \u{1B}[1;31mred\u{1B}[0m \u{1B}[38;5;30mteal\u{1B}[2K")
     #expect(runs.map(\.text) == ["a ", "red", " ", "teal"])
