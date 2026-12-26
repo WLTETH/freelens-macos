@@ -44,6 +44,7 @@ public struct HelmInstallView: View {
           ForEach(versionChoices(model), id: \.self) { Text($0).tag($0) }
         }
         .fixedSize()
+        .disabled(model.phase != .editing)
         Picker("Namespace", selection: $model.namespace) {
           ForEach(model.namespaceChoices, id: \.self) { Text($0).tag($0) }
         }
@@ -160,7 +161,7 @@ public struct HelmUpgradeView: View {
           }
         }
         .fixedSize()
-        .disabled(model.versions.isEmpty)
+        .disabled(model.versions.isEmpty || model.phase == .upgrading)
         Toggle("Force conflicts", isOn: $model.forceConflicts)
       }
       if let error = model.configurationError ?? model.valuesError ?? model.error {

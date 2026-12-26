@@ -255,6 +255,138 @@ struct HelmFlowTests {
     #expect(model.valuesError == nil)
   }
 
+  @Test("Toggling the user-supplied values during a save does not change what the save sends")
+  func toggleDuringSave() async throws {
+    let api = fake()
+    api.state.withLock {
+      $0.details = try? loadedDetails()
+      $0.updateDelay = .milliseconds(300)
+    }
+    let model = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "default", api: api)
+    await model.load()
+    model.values = "typed: true\n"
+    let saving = Task { try await model.save() }
+    await waitUntilLoaded { model.isSaving }
+    await model.setOnlyUserSuppliedValues(true)
+    #expect(!model.onlyUserSuppliedValues)
+    _ = try await saving.value
+    #expect(api.state.withLock { $0.updates.first?.values } == "typed: true\n")
+  }
+
+  @Test("A failed second load of an upgrade does not leave the first values to upgrade with")
+  func upgradeSecondLoadFails() async {
+    let api = fake()
+    let release = HelmRelease(name: "web", namespace: "default", chart: "nginx-18.2.4")
+    let model = HelmUpgradeModel(clusterId: "c-1", release: release, api: api)
+    await model.load()
+    #expect(model.canUpgrade)
+    api.state.withLock {
+      $0.failure = "values boom"
+      $0.failOnly = ["release-values"]
+    }
+    await model.load()
+    #expect(!model.canUpgrade)
+    #expect(model.valuesState.error?.contains("values boom") == true)
+    await model.upgrade()
+    #expect(api.state.withLock { $0.updates.isEmpty })
+  }
+
+  @Test("A load that finishes after a newer one does not replace its values")
+  func staleLoad() async {
+    let api = fake()
+    let release = HelmRelease(name: "web", namespace: "default", chart: "nginx-18.2.4")
+    let model = HelmReleaseDetailsModel(clusterId: "c-1", name: release.name, namespace: release.namespace, api: api)
+    api.state.withLock {
+      $0.scripts = [
+        FakeHelmAPI.Script(delay: .milliseconds(300), text: "old: true\n"),
+        FakeHelmAPI.Script(delay: .zero, text: "new: true\n"),
+      ]
+    }
+    let first = Task { await model.loadValues() }
+    await waitUntilLoaded { api.state.withLock { $0.calls.count } >= 1 }
+    await model.setOnlyUserSuppliedValues(true)
+    await first.value
+    #expect(model.values == "new: true\n")
+    #expect(model.hasLoadedValues)
+  }
+
+  @Test("A stale load of the install does not replace the values of the version chosen later")
+  func staleInstallLoad() async {
+    let api = fake()
+    let model = HelmInstallModel(
+      clusterId: "c-1", chart: HelmChart(name: "nginx", version: "1.0.0", repo: "bitnami"), api: api)
+    api.state.withLock {
+      $0.scripts = [
+        FakeHelmAPI.Script(delay: .milliseconds(300), text: "v1: true\n"),
+        FakeHelmAPI.Script(delay: .zero, text: "v2: true\n"),
+      ]
+    }
+    let first = Task { await model.load() }
+    await waitUntilLoaded { api.state.withLock { $0.calls.count } >= 1 }
+    await model.select(version: "2.0.0")
+    await first.value
+    #expect(model.values == "v2: true\n")
+    await model.install()
+    #expect(api.state.withLock { $0.installs.first?.version } == "2.0.0")
+    #expect(api.state.withLock { $0.installs.first?.values } == "v2: true\n")
+  }
+
+  @Test("A release that is switched to during a load keeps its own values")
+  func switchOfRelease() async throws {
+    let api = fake()
+    api.state.withLock {
+      $0.details = try? loadedDetails()
+      $0.scripts = [
+        FakeHelmAPI.Script(delay: .milliseconds(300), text: "first: true\n"),
+        FakeHelmAPI.Script(delay: .zero, text: "second: true\n"),
+      ]
+    }
+    let first = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "default", api: api)
+    let slow = Task { await first.load() }
+    await waitUntilLoaded { api.state.withLock { $0.calls.count } >= 1 }
+    let second = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "other", api: api)
+    await second.load()
+    await slow.value
+    #expect(second.values == "second: true\n")
+    #expect(first.values == "first: true\n")
+    _ = try await second.save()
+    #expect(api.state.withLock { $0.updates.last?.values } == "second: true\n")
+  }
+
+  @Test("Text a user clears on purpose after a good load still saves, installs and upgrades")
+  func clearedText() async throws {
+    let api = fake()
+    api.state.withLock { $0.details = try? loadedDetails() }
+    let details = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "default", api: api)
+    await details.load()
+    details.values = ""
+    #expect(details.canSave)
+    _ = try await details.save()
+    #expect(api.state.withLock { $0.updates.last?.values } == "")
+
+    let install = HelmInstallModel(
+      clusterId: "c-1", chart: HelmChart(name: "nginx", version: "1.0.0", repo: "bitnami"), api: api)
+    await install.load()
+    install.values = ""
+    await install.install()
+    #expect(api.state.withLock { $0.installs.last?.values } == "")
+
+    let upgrade = HelmUpgradeModel(
+      clusterId: "c-1", release: HelmRelease(name: "web", namespace: "default", chart: "nginx-18.2.4"), api: api)
+    await upgrade.load()
+    upgrade.values = ""
+    await upgrade.upgrade()
+    #expect(api.state.withLock { $0.updates.last?.values } == "")
+  }
+
+  @Test("Typing does nothing while the values are not loaded")
+  func typingWithoutValues() {
+    let model = HelmReleaseDetailsModel(clusterId: "c-1", name: "web", namespace: "default", api: fake())
+    model.values = "typed: true\n"
+    #expect(model.values == "")
+    #expect(model.valuesState == .loading)
+  }
+
   @Test("A rollback lists the releases again")
   func rollbackReloads() async throws {
     let api = fake()

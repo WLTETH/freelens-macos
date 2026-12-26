@@ -16,16 +16,11 @@ public final class HelmReleaseDetailsModel {
   public let namespace: String
   public private(set) var details: HelmReleaseDetails?
   public private(set) var loadingError: String?
-  public var values = ""
+  /// The values in the editor.
+  public private(set) var valuesState = HelmValuesState.loading
   /// Shows only the values the user supplied, not the ones of the chart as well.
   public private(set) var onlyUserSuppliedValues = false
-  public private(set) var isLoadingValues = false
   public private(set) var isSaving = false
-  /// Whether `values` are the ones of the release. Saving other values, such as empty ones after a
-  /// failed request, would upgrade the release without its configuration.
-  public private(set) var hasLoadedValues = false
-  /// Why the values did not load, or `nil`.
-  public private(set) var valuesError: String?
 
   @ObservationIgnored private let api: any HelmAPI
   @ObservationIgnored private var valuesGeneration = 0
@@ -49,42 +44,59 @@ public final class HelmReleaseDetailsModel {
     await valuesLoaded
   }
 
+  /// The text of the editor. It is empty until the values load, and typing changes nothing then.
+  public var values: String {
+    get { valuesState.text }
+    set { valuesState.edit(newValue) }
+  }
+
+  public var isLoadingValues: Bool { valuesState.isLoading }
+  public var hasLoadedValues: Bool { valuesState.isLoaded }
+  /// Why the values did not load, or `nil`.
+  public var valuesError: String? { valuesState.error }
+
+  /// What the values on show were loaded for: this release, with all values or the user's only.
+  private var valuesSource: String { "\(namespace)/\(name) all=\(!onlyUserSuppliedValues)" }
+
+  /// The choice between all values and the user's own does nothing during a save, which reads them.
   public func setOnlyUserSuppliedValues(_ value: Bool) async {
+    guard !isSaving else { return }
     onlyUserSuppliedValues = value
     await loadValues()
   }
 
-  /// Saving is possible: the release and its values are loaded. A view keeps its Save button off while
-  /// this is false.
-  public var canSave: Bool { details != nil && hasLoadedValues && !isLoadingValues && !isSaving }
+  /// Saving is possible: the release and its values are loaded, and no save runs. A view keeps its Save
+  /// button off while this is false.
+  public var canSave: Bool { details != nil && hasLoadedValues && !isSaving }
 
   /// Reads the values again, which drops what the user typed. A later call makes an earlier one void.
   func loadValues() async {
     valuesGeneration += 1
     let mine = valuesGeneration
-    isLoadingValues = true
-    hasLoadedValues = false
+    valuesState = .loading
+    let source = valuesSource
+    let all = !onlyUserSuppliedValues
+    let result: HelmValuesState
     do {
-      let text = try await api.releaseValues(
-        clusterId: clusterId, name: name, namespace: namespace, all: !onlyUserSuppliedValues)
-      guard mine == valuesGeneration else { return }
-      values = text
-      valuesError = nil
-      hasLoadedValues = true
+      result = .loaded(
+        source: source, text: try await api.releaseValues(clusterId: clusterId, name: name, namespace: namespace, all: all))
     } catch {
-      guard mine == valuesGeneration else { return }
-      values = ""
-      valuesError = "Failed to load the values: \(HelmChartsModel.describe(error))"
+      result = .failure(error)
     }
-    isLoadingValues = false
+    guard mine == valuesGeneration else { return }
+    valuesState = result
   }
 
   /// Saves the values as an upgrade to the version the release has. The repository of the chart is
   /// the one that has that version of it. Returns the update, or throws the text of Helm. The Electron
   /// app waits without end when no repository has the chart; this one says so.
   public func save() async throws -> HelmReleaseUpdate {
+    // Everything the save needs is taken before the first await: what the user typed, and what it was
+    // loaded for. Nothing read after an await can change what is sent.
     guard let release = details?.release else { throw HelmError("The release is not loaded") }
-    guard canSave else { throw HelmError(valuesError ?? "The values are not loaded") }
+    guard !isSaving, let snapshot = valuesState.snapshot, snapshot.source == valuesSource else {
+      throw HelmError(valuesError ?? "The values are not loaded")
+    }
     isSaving = true
     defer { isSaving = false }
     let versions = try await HelmReleaseVersions.versions(of: release, api: api)
@@ -95,7 +107,7 @@ public final class HelmReleaseDetailsModel {
       clusterId: clusterId,
       request: HelmUpdateRequest(
         name: release.name, namespace: release.namespace, repo: repo, chart: release.chartName(),
-        version: release.version, values: values))
+        version: release.version, values: snapshot.text))
     await loadValues()
     return update
   }

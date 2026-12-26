@@ -101,7 +101,7 @@ struct HelmReleaseDetailsView: View {
           Task { await model.setOnlyUserSuppliedValues(value) }
         }
       )
-      .disabled(model.isLoadingValues)
+      .disabled(model.isSaving)
       if let error = model.valuesError {
         Label(error, systemImage: "exclamationmark.triangle.fill")
           .foregroundStyle(StatusTone.error.text)

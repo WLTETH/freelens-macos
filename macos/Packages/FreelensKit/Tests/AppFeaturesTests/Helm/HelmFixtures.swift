@@ -50,6 +50,11 @@ final class FakeHelmAPI: HelmAPI {
     /// With a failure set, only the calls that start with one of these fail; all of them when empty.
     var failOnly: [String] = []
     var details: HelmReleaseDetails?
+    /// The next answers of the values requests (`values` and `release-values`), in the order they are
+    /// asked. A request waits `delay` before it answers, so that a test can make one finish late.
+    var scripts: [Script] = []
+    /// How long `update` waits before it answers.
+    var updateDelay: Duration = .zero
     var calls: [String] = []
     var installs: [HelmInstallRequest] = []
     var updates: [HelmUpdateRequest] = []
@@ -57,7 +62,20 @@ final class FakeHelmAPI: HelmAPI {
     var deleted: [String] = []
   }
 
+  struct Script {
+    var delay: Duration = .zero
+    var text: String?
+  }
+
   let state = Mutex(State())
+
+  /// The scripted answer of a values request, or `nil` for the default one.
+  private func scripted() async throws -> String? {
+    guard let script = state.withLock({ $0.scripts.isEmpty ? nil : $0.scripts.removeFirst() }) else { return nil }
+    try await Task.sleep(for: script.delay)
+    guard let text = script.text else { throw HelmError("values script failed") }
+    return text
+  }
 
   private func record(_ call: String) throws {
     try state.withLock { state in
@@ -85,6 +103,7 @@ final class FakeHelmAPI: HelmAPI {
 
   func values(repo: String, chart: String, version: String?) async throws -> String {
     try record("values \(repo)/\(chart)@\(version ?? "")")
+    if let text = try await scripted() { return text }
     return "replicaCount: \(version ?? "")\n"
   }
 
@@ -108,6 +127,7 @@ final class FakeHelmAPI: HelmAPI {
 
   func releaseValues(clusterId: String, name: String, namespace: String, all: Bool) async throws -> String {
     try record("release-values \(namespace)/\(name) all=\(all)")
+    if let text = try await scripted() { return text }
     return all ? "all: true\n" : "user: true\n"
   }
 
@@ -119,6 +139,7 @@ final class FakeHelmAPI: HelmAPI {
 
   func update(clusterId: String, request: HelmUpdateRequest) async throws -> HelmReleaseUpdate {
     try record("update")
+    try await Task.sleep(for: state.withLock { $0.updateDelay })
     state.withLock { $0.updates.append(request) }
     return HelmReleaseUpdate(log: "ok", name: request.name, namespace: request.namespace)
   }
