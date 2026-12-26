@@ -68,12 +68,14 @@ public final class DockStore {
       defer { loading = nil }
       guard let saved = await persistence.load() else { return }
       var next = saved.map(DockState.init(stored:)) ?? DockState()
+      // Asked before the state shows, so that an invalid tab never does.
+      let invalid = await invalidTabs(next.tabs)
       for change in beforeLoad { change(&next) }
       let changed = !beforeLoad.isEmpty
       beforeLoad = []
       state = next
       isLoaded = true
-      closeInvalidTabs()
+      for id in invalid { closeTab(id) }
       if changed { save() }
     }
     loading = task
@@ -81,11 +83,13 @@ public final class DockStore {
   }
 
   /// `tabDataValidator`: a tab whose data is gone does not come back.
-  private func closeInvalidTabs() {
-    guard let context else { return }
-    for tab in tabs where context.center.kind(for: tab)?.isValid(tab, context) == false {
-      closeTab(tab.id)
+  private func invalidTabs(_ tabs: [DockTab]) async -> [String] {
+    guard let context else { return [] }
+    var invalid: [String] = []
+    for tab in tabs where await context.center.kind(for: tab)?.isValid(tab, context) == false {
+      invalid.append(tab.id)
     }
+    return invalid
   }
 
   private func change(saving save: Bool = true, _ change: @escaping (inout DockState) -> Void) {

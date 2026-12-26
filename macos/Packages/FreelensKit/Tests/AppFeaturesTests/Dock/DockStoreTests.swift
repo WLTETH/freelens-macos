@@ -47,7 +47,11 @@ private func center(
   let kind = DockTabKind(
     kind: "terminal", systemImage: "terminal", content: { _, _ in EmptyView() },
     confirmClose: { _, _ in confirmation }, onClose: { tab, _ in closed.ids.append(tab.id) },
-    isValid: { _, _ in isValid })
+    isValid: { _, context in
+      // As a kind that reads the data of its tabs.
+      _ = await context.storage.read("tab-data")
+      return isValid
+    })
   return DockCenter(
     kinds: [kind],
     persistence: { id in DockStoragePersistence(storage: FrameStorage(clusterId: id) { storage }) })
