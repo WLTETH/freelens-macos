@@ -1,0 +1,5 @@
+{
+  "channel": "helm:rollback",
+  "request": { "clusterId": "c-1", "name": "web", "namespace": "default", "revision": 1 },
+  "response": { "callWasSuccessful": true, "response": null }
+}

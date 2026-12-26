@@ -1,0 +1,5 @@
+{
+  "channel": "helm:delete",
+  "request": { "clusterId": "c-1", "name": "web", "namespace": "default" },
+  "response": { "callWasSuccessful": true, "response": "release \"web\" uninstalled\n" }
+}

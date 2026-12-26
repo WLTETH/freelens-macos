@@ -1,0 +1,8 @@
+{
+  "channel": "helm:chart-values",
+  "request": { "repo": "bitnami", "chart": "nginx", "version": "18.2.4" },
+  "response": {
+    "callWasSuccessful": true,
+    "response": "replicaCount: 1\nimage:\n  tag: 1.27.2\n"
+  }
+}
