@@ -12,6 +12,8 @@
       "@freelensapp/cluster-settings": ["./packages/cluster-settings/index.ts"],
       "@freelensapp/cluster-sidebar": ["./packages/cluster-sidebar/index.ts"],
       "@freelensapp/computed-channel": ["./packages/technical-features/messaging/computed-channel/index.ts"],
+      "@freelensapp/core/extension-host": ["./packages/core/src/renderer/extension-host/library.ts"],
+      "@freelensapp/core/extension-host/protocol": ["./packages/core/src/common/extension-host/library.ts"],
       "@freelensapp/core/main": ["./packages/core/src/main/library.ts"],
       "@freelensapp/core/renderer": ["./packages/core/src/renderer/library.ts"],
       "@freelensapp/error-boundary": ["./packages/ui-components/error-boundary/index.ts"],

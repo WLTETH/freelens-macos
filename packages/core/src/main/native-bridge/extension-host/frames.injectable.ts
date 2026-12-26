@@ -23,7 +23,17 @@ import { navigationTapChannelId } from "../navigate-channel.injectable";
 import sentMessageTapInjectable from "../sent-message-tap.injectable";
 import subscriptionListenersInjectable, { type IpcListener } from "../subscription-listeners.injectable";
 
+/**
+ * The `processId` of the stand-in event of a frame context. Electron gives no
+ * frame this id, so main can tell the frame contexts from its own frames.
+ */
+export const extensionHostProcessId = -1;
+
+/** The `frameId` of the stand-in event of the root frame context. The others count up from it. */
+export const extensionHostRootFrameId = 0;
+
 interface Frame {
+  readonly frameId: number;
   /** By channel, what stops the listener. */
   readonly listeners: Map<string, () => void>;
   lastSeq: number;
@@ -63,6 +73,7 @@ const extensionHostFramesInjectable = getInjectable({
     const getRandomId = di.inject(getRandomIdInjectionToken);
     const logger = di.inject(loggerInjectionToken);
     const frames = new Map<ExtensionHostFrameId, Frame>();
+    let lastFrameId = extensionHostRootFrameId;
     let emitMessage: ((message: ExtensionHostMessage) => void) | undefined;
 
     const frameOf = (id: ExtensionHostFrameId) => {
@@ -124,12 +135,12 @@ const extensionHostFramesInjectable = getInjectable({
 
     // As in Electron, where the sender is the web contents of the window: its
     // `send` reaches the main frame, from whichever frame the call came.
-    const standInEvent = () => {
+    const standInEvent = ({ frameId }: Frame) => {
       const send = (channel: string, ...args: unknown[]) => emitTo(rootFrameId, channel, encodeStructuredClone(args));
 
       return {
-        processId: undefined,
-        frameId: undefined,
+        processId: extensionHostProcessId,
+        frameId,
         sender: { send },
         senderFrame: undefined,
         reply: send,
@@ -175,7 +186,7 @@ const extensionHostFramesInjectable = getInjectable({
           const values = args ? argumentsOf(frame, args) : [];
 
           for (const listener of listenersOf(channel)) {
-            listener(standInEvent(), ...values);
+            listener(standInEvent(frame), ...values);
           }
           break;
         }
@@ -200,7 +211,13 @@ const extensionHostFramesInjectable = getInjectable({
     return {
       open: (id) => {
         close(id);
-        frames.set(id, { listeners: new Map(), lastSeq: 0, incoming: new Map(), outgoing: new Map() });
+        frames.set(id, {
+          frameId: id === rootFrameId ? extensionHostRootFrameId : ++lastFrameId,
+          listeners: new Map(),
+          lastSeq: 0,
+          incoming: new Map(),
+          outgoing: new Map(),
+        });
       },
 
       close,
@@ -235,7 +252,7 @@ const extensionHostFramesInjectable = getInjectable({
             throw new Error(`No handler registered for '${channel}'`);
           }
 
-          return handler(standInEvent() as never, ...argumentsOf(frame, args));
+          return handler(standInEvent(frame) as never, ...argumentsOf(frame, args));
         });
       },
 
@@ -252,7 +269,7 @@ const extensionHostFramesInjectable = getInjectable({
 
           // A listener may set the value later, and the frame waits until then.
           return new Promise((resolve) => {
-            const event = Object.defineProperty(standInEvent(), "returnValue", { set: resolve });
+            const event = Object.defineProperty(standInEvent(frame), "returnValue", { set: resolve });
 
             for (const listener of listeners) {
               listener(event, ...values);

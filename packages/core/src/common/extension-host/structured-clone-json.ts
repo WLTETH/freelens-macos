@@ -117,7 +117,10 @@ export function encodeStructuredClone(value: unknown): string {
         throw notCloneable(current);
     }
 
-    if (typeof Node !== "undefined" && current instanceof Node) {
+    // The class of the nodes of a document, which main does not have.
+    const nodeClass: unknown = Reflect.get(globalThis, "Node");
+
+    if (typeof nodeClass === "function" && current instanceof nodeClass) {
       throw notCloneable(current);
     }
 

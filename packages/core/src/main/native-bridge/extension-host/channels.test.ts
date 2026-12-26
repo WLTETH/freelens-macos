@@ -16,6 +16,7 @@ import {
 } from "../../../common/extension-host/protocol";
 import { decodeStructuredClone, encodeStructuredClone } from "../../../common/extension-host/structured-clone-json";
 import ipcMainInjectionToken from "../../../common/ipc/ipc-main-injection-token";
+import isRootFrameInjectable from "../../../features/population-of-logs-to-a-file/main/is-root-frame.injectable";
 import { getDiForUnitTesting } from "../../getDiForUnitTesting";
 import isHeadlessSidecarInjectable from "../../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
 import navigateInjectable from "../../start-main-application/lens-window/navigate.injectable";
@@ -113,6 +114,25 @@ describe("the channels of the extension host", () => {
       await invoke("some-channel", values(), "some-cluster");
 
       expect(received()).toEqual([{ frame: "root", channel: "some-reply", args: [1, undefined] }]);
+    });
+
+    it("gives each frame an id of its own, and the root frame its log file", async () => {
+      const ids: { processId: number; frameId: number }[] = [];
+
+      invokeHandlers.set("some-channel", ({ processId, frameId }) => void ids.push({ processId, frameId }));
+      await open("some-cluster");
+      await open("other-cluster");
+
+      for (const frame of ["root", "some-cluster", "other-cluster"]) {
+        await invoke("some-channel", values(), frame);
+      }
+
+      expect(ids.map(({ frameId }) => frameId)).toEqual([0, 1, 2]);
+      expect(ids.map((sender) => isRootFrameInjectable.instantiate(di, undefined)(sender))).toEqual([
+        true,
+        false,
+        false,
+      ]);
     });
 
     it("fails for a frame that is not open", async () => {
