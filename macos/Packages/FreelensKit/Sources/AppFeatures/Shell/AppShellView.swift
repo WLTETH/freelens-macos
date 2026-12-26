@@ -47,7 +47,10 @@ public struct AppShellView: View {
     let scope = SidebarStorage.scope(for: route)
     let sidebarWidth = model.sidebarStorage.state(for: scope).width
 
-    NavigationSplitView(columnVisibility: .constant(showsHotbar || pageSidebar != nil ? .all : .detailOnly)) {
+    let dockFillsWindow = model.dock?.fillsWindow(route: route) ?? false
+    let showsColumn = (showsHotbar || pageSidebar != nil) && !dockFillsWindow
+
+    NavigationSplitView(columnVisibility: .constant(showsColumn ? .all : .detailOnly)) {
       HStack(spacing: 0) {
         if showsHotbar {
           HotbarView(model: model)
@@ -90,8 +93,7 @@ public struct AppShellView: View {
       }
     } detail: {
       Group {
-        content(for: route)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
+        docked(route)
           .safeAreaInset(edge: .bottom, spacing: 0) {
             StatusBarView(model: model)
           }
@@ -216,6 +218,12 @@ public struct AppShellView: View {
       return AnyView(ClusterSidebarView(model: model, clusterId: clusterId))
     }
     return nil
+  }
+
+  /// The page with the dock of its cluster below it.
+  private func docked(_ route: ShellRoute) -> AnyView {
+    let page = AnyView(content(for: route).frame(maxWidth: .infinity, maxHeight: .infinity))
+    return model.dock?.frame(page, route: route) ?? page
   }
 
   @ViewBuilder

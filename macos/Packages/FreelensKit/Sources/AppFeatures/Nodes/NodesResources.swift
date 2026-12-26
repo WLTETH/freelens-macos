@@ -171,7 +171,6 @@ struct NodesPage: View {
           break
         }
       }
-      .nodeDrainSheet(drains)
   }
 }
 

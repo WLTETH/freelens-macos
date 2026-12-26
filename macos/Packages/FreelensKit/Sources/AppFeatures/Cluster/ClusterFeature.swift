@@ -39,6 +39,7 @@ public final class ClusterFeature {
       if let link { session.detailsLink = session.detailsLink == link ? nil : link }
     }
     frame.attach(to: shell)
+    shell.dock = DockCenter(shell: shell, frame: frame, resources: resources)
     shell.builtInClusterSidebarItems = { [frame, weak shell] clusterId in
       shell.map { ClusterPageProvider.builtInItems(frame: frame, model: $0, clusterId: clusterId) } ?? []
     }
