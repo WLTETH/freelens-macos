@@ -197,7 +197,7 @@ Each item below names the contract section, what the contract says today, what t
 - **Avoidable, recommended.** The sidecar reads the `localStorage` of each Electron origin from Electron's profile once, and the host writes it into the matching frame context before the first extension loads. `sessionStorage` lasts for one session in both hosts, so nothing is lost there.
 - **Effect.** Data in `Common.Store.ExtensionStore`, `Credentials` and `getExtensionFileFolder()` stays, because main keeps it. With the copy, `localStorage` stays too.
 - **Document change.** Add a macOS host note to "Delivery" that names the document origins of the macOS host. Add to the migration guide, for both hosts: keep state in `ExtensionStore`, not in web storage.
-- **To verify before the host bundle is built.** WebKit must treat the custom scheme as a secure context. Otherwise `crypto.randomUUID`, `crypto.subtle` and `navigator.clipboard` are missing, which breaks C4 ("what a browser page has … Web Crypto"). No public WebKit API marks a custom scheme as secure, and `http` and `https` cannot have a scheme handler. The fallback is a loopback origin, which WebKit treats as secure: the sidecar serves the documents and extension files from `https://127.0.0.1` on a local listener, with the pinned certificate accepted in the navigation delegate, or from `http://127.0.0.1`. The listener needs a per-context token and the same controls as "Security", and it moves the origin of CC-6 to a loopback origin.
+- **Secure context.** WebKit treats a page of a custom scheme that has a host, such as `freelens-app://renderer.freelens.app/`, as a secure context: `isSecureContext` is true, and `crypto.randomUUID`, `crypto.subtle` and `navigator.clipboard` exist. `localStorage`, IndexedDB, `history.pushState` and `import()` work on such a page too. So the documents of the frame contexts use the custom scheme, and no loopback listener is needed.
 
 ### CC-7. Menu items in a native `NSMenu` show text and icon only (C6) — native menu
 
@@ -258,7 +258,7 @@ These are not in `docs/extensions/api.md`, but some extensions can depend on the
 1. **Scroll sync.** The overlay must move slot groups in the same frame as native scrolling. The native bridge measures it in the details panel and the catalog table first. If the lag shows, a details panel with extension sections moves the whole panel content into the overlay.
 2. **Toolbar items.** The placeholder approach for `topBarItems` is the least certain part. If it fails, `topBarItems` render in a strip below the toolbar, in the content view, and that is a change to report.
 3. **Hit testing.** Slot rectangles must update before the next mouse event after layout changes. The native bridge tests clicks during a resize.
-4. **Secure context of the custom scheme.** See CC-6.
+4. **Secure context of the custom scheme.** WebKit gives it today (see CC-6), but no public API promises it. The host bundle checks `isSecureContext` when it starts, and does not load extensions without it.
 5. **Cursors and tracking areas.** The overlay's tracking areas and cursor rectangles can override the cursors of the native views below it (a text cursor over a native field, a resize cursor on a split view). The overlay must limit its tracking areas and cursor updates to slot rectangles.
 6. **Memory.** One web view per open cluster, as one iframe per cluster today. The native bridge measures it with the fixture extension and three clusters.
 
