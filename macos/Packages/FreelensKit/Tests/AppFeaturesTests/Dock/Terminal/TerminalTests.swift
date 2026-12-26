@@ -300,6 +300,29 @@ private final class SentText: TerminalViewDelegate {
     #expect(recorder.text == "\u{1b}[200~a\rb\rc\u{241b}[201~\u{1b}[201~")
   }
 
+  @Test func asksBeforeItOpensAHyperlink() {
+    let session = TerminalSession(channel: TerminalChannel(open: { throw TerminalError.notConnected }))
+    defer { session.destroy() }
+    var asked: [String] = []
+    var opened: [String] = []
+    var agrees: (@MainActor () -> Void)?
+    session.confirmLink = { url, open in
+      asked.append(url.absoluteString)
+      agrees = open
+    }
+    session.openLink = { opened.append($0.absoluteString) }
+    session.view.feed(
+      text: "\u{1b}]8;;https://evil.example/a;b\u{1b}\\https://good.example\u{1b}]8;;\u{1b}\\ https://plain.example")
+
+    session.requestOpenLink(source: session.view, link: "https://plain.example", params: [:])
+    #expect(opened == ["https://plain.example"] && asked.isEmpty)
+    // SwiftTerm cuts a clicked address at `;`.
+    session.requestOpenLink(source: session.view, link: "https://evil.example/a", params: [:])
+    #expect(asked == ["https://evil.example/a"] && opened.count == 1)
+    agrees?()
+    #expect(opened == ["https://plain.example", "https://evil.example/a"])
+  }
+
   @Test func copiesASelectionOnlyWhenAskedTo() {
     let view = view()
     view.feed(text: "hello")

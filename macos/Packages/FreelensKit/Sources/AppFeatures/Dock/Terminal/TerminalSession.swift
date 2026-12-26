@@ -16,6 +16,16 @@ final class TerminalSession {
   private var appearance: TerminalAppearance?
   /// Opens an address in the browser.
   var openLink: (URL) -> Void = { _ in }
+  /// Asks before the address of a hyperlink opens, and calls back when the user agrees.
+  lazy var confirmLink: (URL, @escaping @MainActor () -> Void) -> Void = { [weak view] url, open in
+    guard let window = view?.window else { return }
+    let alert = NSAlert()
+    alert.messageText = "Do you want to navigate to \(url.absoluteString)?"
+    alert.informativeText = "WARNING: This link could potentially be dangerous"
+    alert.addButton(withTitle: "Open")
+    alert.addButton(withTitle: "Cancel")
+    alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { open() } }
+  }
   private(set) var background = NSColor.textBackgroundColor
 
   init(channel: TerminalChannel) {
@@ -80,7 +90,27 @@ extension TerminalSession: @preconcurrency TerminalViewDelegate {
     guard view.getSelection()?.isEmpty != false, let url = URL(string: link),
       ["http", "https"].contains(url.scheme?.lowercased())
     else { return }
-    openLink(url)
+    // As xterm: the text of an OSC 8 hyperlink can hide its address, so ask. An address that shows
+    // as text opens at once.
+    if isHyperlink(link) {
+      confirmLink(url) { [weak self] in self?.openLink(url) }
+    } else {
+      openLink(url)
+    }
+  }
+
+  /// Whether a cell on the screen is an OSC 8 hyperlink to the address.
+  private func isHyperlink(_ link: String) -> Bool {
+    let terminal = view.getTerminal()
+    return (0..<terminal.rows).contains { row in
+      (0..<terminal.cols).contains { col in
+        guard
+          let address = terminal.link(at: .screen(Position(col: col, row: row)), mode: .explicitOnly)
+        else { return false }
+        // SwiftTerm reports the address of a clicked hyperlink only up to its first `;`.
+        return address == link || address.hasPrefix(link + ";")
+      }
+    }
   }
 
   func bell(source: TerminalView) {}
