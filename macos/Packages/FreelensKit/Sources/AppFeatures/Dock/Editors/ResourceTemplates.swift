@@ -19,9 +19,10 @@ struct TemplateGroup: Equatable, Identifiable {
   var options: [Template]
   var id: String { label }
 
+  /// The copies of `packages/resource-templates`, named `.template` so that no formatter changes them.
   static let builtIn = TemplateGroup(
     label: "lens",
-    options: (Bundle.module.urls(forResourcesWithExtension: "yaml", subdirectory: "Templates") ?? [])
+    options: (Bundle.module.urls(forResourcesWithExtension: "template", subdirectory: "Templates") ?? [])
       .compactMap { url in
         (try? String(contentsOf: url, encoding: .utf8)).map {
           Template(label: url.deletingPathExtension().lastPathComponent, value: $0)
