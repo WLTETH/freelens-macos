@@ -28,7 +28,7 @@ enum YAMLCodec {
   /// Every document of the text (`yaml.loadAll`).
   static func loadAll(_ text: String) throws(YAMLError) -> [KubeOrderedValue] {
     do {
-      let parser = try Parser(yaml: text, resolver: .basic)
+      let parser = try Parser(yaml: prepared(text), resolver: .basic)
       var documents: [KubeOrderedValue] = []
       while let node = try parser.nextRoot() { documents.append(try value(of: node)) }
       return documents
@@ -46,6 +46,30 @@ enum YAMLCodec {
     return documents.first ?? .null
   }
 
+  /// The text as js-yaml takes it: it ends with a line break, so that a last block scalar keeps
+  /// its own, and a document can follow `...` without `---`, which libyaml refuses.
+  private static func prepared(_ text: String) -> String {
+    var lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+    func isMarker(_ line: Substring, _ marker: String) -> Bool {
+      line.hasPrefix(marker) && (line.dropFirst(3).first.map(\.isWhitespace) ?? true)
+    }
+    var end: Int?
+    for index in lines.indices {
+      let line = lines[index]
+      if isMarker(line, "...") {
+        end = index
+        continue
+      }
+      let content = line.drop(while: \.isWhitespace)
+      guard let marker = end, !content.isEmpty, content.first != "#" else { continue }
+      // In place of the `...`, so that the lines of errors stay where they are.
+      if !isMarker(line, "---"), line.first != "%" { lines[marker] = "---" }
+      end = nil
+    }
+    let joined = lines.joined(separator: "\n")
+    return joined.utf8.last == 10 ? joined : joined + "\n"
+  }
+
   private static func describe(_ error: Error) -> YAMLError {
     switch error as? YamlError {
     case .scanner(_, let problem, let mark, _), .parser(_, let problem, let mark, _),
@@ -58,13 +82,21 @@ enum YAMLCodec {
     }
   }
 
+  /// Refuses a tag that is not of the core schema, such as `!foo` or `!!binary`.
+  private static func check(_ tag: String, _ allowed: String, _ mark: Mark?) throws(YAMLError) {
+    guard !["", "!", "tag:yaml.org,2002:\(allowed)"].contains(tag) else { return }
+    throw YAMLError(problem: "unknown tag !<\(tag)>", line: mark?.line, column: mark?.column)
+  }
+
   private static func value(of node: Yams.Node) throws -> KubeOrderedValue {
     switch node {
     case .scalar(let scalar):
-      return resolved(scalar)
+      return try resolved(scalar)
     case .sequence(let sequence):
+      try check(sequence.tag.description, "seq", sequence.mark)
       return .array(try sequence.map(value(of:)))
     case .mapping(let mapping):
+      try check(mapping.tag.description, "map", mapping.mark)
       var members: [KubeOrderedValue.Member] = []
       for (key, child) in mapping {
         members.append(.init(try value(of: key).javaScriptString, try value(of: child)))
@@ -75,24 +107,33 @@ enum YAMLCodec {
     }
   }
 
-  private static func resolved(_ scalar: Yams.Node.Scalar) -> KubeOrderedValue {
+  private static func resolved(_ scalar: Yams.Node.Scalar) throws(YAMLError) -> KubeOrderedValue {
     let tag = scalar.tag.description
     let text = scalar.string
-    // An explicit tag decides; without one only a plain scalar is anything but a string.
-    switch tag {
-    case "": break
-    case "tag:yaml.org,2002:int", "tag:yaml.org,2002:float":
-      return number(text).map(KubeOrderedValue.number) ?? .string(text)
-    case "tag:yaml.org,2002:bool": return .bool(text.lowercased() == "true")
-    case "tag:yaml.org,2002:null": return .null
-    default: return .string(text)
+    let isPlain = scalar.style == .plain || scalar.style == .any
+    // Without a tag only a plain scalar is anything but a string.
+    if tag.isEmpty { return isPlain ? core(text) : .string(text) }
+    if tag == "!" || tag == "tag:yaml.org,2002:str" { return .string(text) }
+    // An explicit tag takes only a text of its own kind.
+    switch (tag.replacingOccurrences(of: "tag:yaml.org,2002:", with: ""), core(text)) {
+    case ("int", .number(let number)) where text.wholeMatch(of: integer) != nil: return .number(number)
+    case ("float", .number(let number)): return .number(number)
+    case ("bool", .bool(let flag)): return .bool(flag)
+    case ("null", .null): return .null
+    default:
+      throw YAMLError(
+        problem: "cannot resolve a node with !<\(tag)> explicit tag", line: scalar.mark?.line,
+        column: scalar.mark?.column)
     }
-    guard scalar.style == .plain || scalar.style == .any else { return .string(text) }
+  }
+
+  /// The value of a plain scalar by the core schema.
+  private static func core(_ text: String) -> KubeOrderedValue {
     switch text {
-    case "", "~", "null", "Null", "NULL": return .null
-    case "true", "True", "TRUE": return .bool(true)
-    case "false", "False", "FALSE": return .bool(false)
-    default: return number(text).map(KubeOrderedValue.number) ?? .string(text)
+    case "", "~", "null", "Null", "NULL": .null
+    case "true", "True", "TRUE": .bool(true)
+    case "false", "False", "FALSE": .bool(false)
+    default: number(text).map(KubeOrderedValue.number) ?? .string(text)
     }
   }
 

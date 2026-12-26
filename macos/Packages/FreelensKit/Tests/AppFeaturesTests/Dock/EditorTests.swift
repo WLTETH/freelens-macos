@@ -84,6 +84,18 @@ private func ordered(_ json: String) throws -> KubeOrderedValue {
     #expect(try YAMLCodec.loadAll("a: 1\n---\n---\nb: 2\n").count == 3)
   }
 
+  @Test func yamlEdgesFollowJsYaml() throws {
+    #expect(try YAMLCodec.load("a: |\n  x").json == #"{"a":"x\n"}"#)
+    #expect(try YAMLCodec.loadAll("a: 1\n...\nb: 2\n").map(\.json) == [#"{"a":1}"#, #"{"b":2}"#])
+    #expect(try YAMLCodec.load("a: 1\n...\n# end\n").json == #"{"a":1}"#)
+    #expect(try YAMLCodec.loadAll("a: 1\n...\n---\nb: 2").count == 2)
+    #expect(try YAMLCodec.load("[!!str 5, !!int 0x10, !!float 1, !!bool TRUE, !!null '', ! 7]").json == #"["5",16,1,true,null,"7"]"#)
+    #expect(try YAMLCodec.load("!!map {a: !!seq []}").json == #"{"a":[]}"#)
+    for refused in ["a: !foo 1", "a: !!binary aGk=", "a: !!int x", "a: !!int 1.5", "a: !!bool yes", "a: !x []", "!x {}"] {
+      #expect(throws: YAMLError.self, "\(refused)") { try YAMLCodec.load(refused) }
+    }
+  }
+
   @Test("The patch is the one of rfc6902", arguments: [
     (
       #"{"a":1,"b":{"c":[1,2,3]},"d":"x"}"#, #"{"b":{"c":[1,3,4,5]},"d":"y","e":null}"#,
