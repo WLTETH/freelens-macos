@@ -30,7 +30,7 @@ let package = Package(
         "SidecarClient", "KubeKit", "DesignSystem", "ExtensionBridge",
         .product(name: "SwiftTerm", package: "SwiftTerm"),
       ],
-      exclude: ["Cluster/Resources/README.md"]),
+      exclude: ["Cluster/Resources/README.md", "Dock/README.md"]),
     .testTarget(name: "SidecarClientTests", dependencies: ["SidecarClient"]),
     .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"]),
     .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),

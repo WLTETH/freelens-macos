@@ -63,6 +63,8 @@ public final class ShellModel {
   /// The catalog categories, for the icons of their entities.
   public var categories = CatalogCategories()
   @ObservationIgnored public var pageProviders: [any ShellPageProvider] = []
+  /// The dock below the pages of a cluster.
+  @ObservationIgnored public var dock: (any ShellDock)?
 
   /// The actions of the context menu of an entity, besides Add to Hotbar and Remove from Hotbar.
   @ObservationIgnored public var entityMenuItems: @MainActor (CatalogEntitySummary) -> [ObjectMenuItem] = { _ in [] }

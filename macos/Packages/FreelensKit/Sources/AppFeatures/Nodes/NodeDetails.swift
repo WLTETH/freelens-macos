@@ -117,7 +117,6 @@ struct NodeDetailsSection: View {
       await drains.loadInstallationId(context.resources.messaging)
       await model.runPods(session: context.session, notifications: context.resources.notifications)
     }
-    .nodeDrainSheet(drains)
   }
 }
 
