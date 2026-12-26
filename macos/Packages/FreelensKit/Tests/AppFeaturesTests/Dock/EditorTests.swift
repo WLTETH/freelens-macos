@@ -167,6 +167,41 @@ private func ordered(_ json: String) throws -> KubeOrderedValue {
     #expect(drafts.last == .some(nil))
   }
 
+  nonisolated private static let deployment =
+    #"{"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"web","namespace":"d","annotations":{"freelens.app/resource-version":"v1"}},"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"a","image":"a:1"},{"name":"b","image":"b:1"}]}}}}"#
+
+  private func edited() async -> (Server, EditResourceModel) {
+    let server = Server { _ in Self.deployment }
+    let model = EditResourceModel(
+      selfLink: "/apis/apps/v1/namespaces/d/deployments/web", draft: nil, resources: server.resources)
+    await model.load()
+    return (server, model)
+  }
+
+  @Test func sortShowsTheSavedObjectAfterASave() async throws {
+    let (_, model) = await edited()
+    model.setSortKeys(true)
+    model.edit(model.text.replacingOccurrences(of: "replicas: 1", with: "replicas: 3"))
+    _ = try await model.save()
+    model.setSortKeys(false)
+    #expect(model.text.contains("replicas: 3"))
+    #expect(!model.text.contains("replicas: 1"))
+  }
+
+  @Test func aListEditAfterASaveChangesTheRightItem() async throws {
+    let (server, model) = await edited()
+    model.setSortKeys(true)
+    model.edit(model.text.replacingOccurrences(of: "      - image: a:1\n        name: a\n", with: ""))
+    #expect(!model.text.contains("a:1"))
+    _ = try await model.save()
+    model.setSortKeys(false)
+    #expect(!model.text.contains("a:1"))
+    model.edit(model.text.replacingOccurrences(of: "b:1", with: "b:2"))
+    _ = try await model.save()
+    let body = String(decoding: server.requests.last?.body ?? Data(), as: UTF8.self)
+    #expect(body == #"[{"op":"replace","path":"/spec/template/spec/containers/0/image","value":"b:2"}]"#)
+  }
+
   @Test func aDraftOfAnEarlierRunIsKept() async throws {
     let server = Server { _ in Self.widget }
     let model = EditResourceModel(

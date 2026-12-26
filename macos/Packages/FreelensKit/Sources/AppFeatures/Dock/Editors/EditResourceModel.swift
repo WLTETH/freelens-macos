@@ -320,6 +320,9 @@ final class EditResourceModel {
       saved.set("metadata", metadata)
       selfLink = patch.path
     }
+    // "Sort" shows the object again from here, so it must not be the one from before the save.
+    resource = saved
+    savedUnsorted = nil
     firstDraft = dump(saved, sorted: true)
     // What was typed during the request is still a change.
     let changed = (try? YAMLCodec.load(text)).map { $0 != current } ?? true
