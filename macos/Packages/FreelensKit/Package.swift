@@ -17,7 +17,9 @@ let package = Package(
     .library(name: "ExtensionBridge", targets: ["ExtensionBridge"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", .upToNextMinor(from: "1.18.0"))
+    .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", .upToNextMinor(from: "1.18.0")),
+    // The YAML parser of the editors of the dock.
+    .package(url: "https://github.com/jpsim/Yams.git", from: "6.0.0"),
   ],
   targets: [
     .target(name: "SidecarClient"),
@@ -29,8 +31,10 @@ let package = Package(
       dependencies: [
         "SidecarClient", "KubeKit", "DesignSystem", "ExtensionBridge",
         .product(name: "SwiftTerm", package: "SwiftTerm"),
+        .product(name: "Yams", package: "Yams"),
       ],
-      exclude: ["Cluster/Resources/README.md", "Dock/README.md"]),
+      exclude: ["Cluster/Resources/README.md", "Dock/README.md"],
+      resources: [.copy("Dock/Editors/Templates")]),
     .testTarget(name: "SidecarClientTests", dependencies: ["SidecarClient"]),
     .testTarget(name: "KubeKitTests", dependencies: ["KubeKit"]),
     .testTarget(name: "DesignSystemTests", dependencies: ["DesignSystem"]),

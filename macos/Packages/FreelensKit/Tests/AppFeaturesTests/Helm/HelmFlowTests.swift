@@ -461,3 +461,37 @@ private final class FirstCall: @unchecked Sendable {
     return value
   }
 }
+
+@MainActor
+@Suite struct HelmEditorViewTests {
+  @Test("A view that shows again keeps what the user typed")
+  func loadKeepsEdits() async {
+    let api = FakeHelmAPI()
+    let install = HelmInstallModel(
+      clusterId: "c-1", chart: HelmChart(name: "nginx", version: "1.0.0", repo: "bitnami"), api: api)
+    await install.load()
+    install.values = "mine: true\n"
+    await install.load()
+    #expect(install.values == "mine: true\n")
+
+    let upgrade = HelmUpgradeModel(
+      clusterId: "c-1", release: HelmRelease(name: "web", namespace: "default", chart: "nginx-18.2.4"), api: api)
+    await upgrade.load()
+    upgrade.values = "mine: true\n"
+    await upgrade.loadOnce()
+    #expect(upgrade.values == "mine: true\n")
+  }
+
+  @Test("The values of an earlier run replace those of the chart once")
+  func restoredValues() async {
+    let api = FakeHelmAPI()
+    let install = HelmInstallModel(
+      clusterId: "c-1", chart: HelmChart(name: "nginx", version: "1.0.0", repo: "bitnami"), api: api)
+    install.restoredValues = "earlier: true\n"
+    #expect(InstallChartData(install).values == "earlier: true\n")
+    await install.load()
+    #expect(install.values == "earlier: true\n")
+    await install.select(version: "2.0.0")
+    #expect(install.values != "earlier: true\n")
+  }
+}

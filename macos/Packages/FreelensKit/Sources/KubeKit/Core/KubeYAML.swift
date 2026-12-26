@@ -16,6 +16,12 @@ import SidecarClient
 public enum KubeYAML {
   /// The YAML of `value`, ending with a line break.
   public static func dump(_ value: JSONValue) -> String {
+    dump(ordered: KubeOrderedValue(value))
+  }
+
+  /// The YAML of `value` with the keys in the order of the value, as `yaml.dump` without `sortKeys`
+  /// writes them, such as the YAML of an object in the editor.
+  public static func dump(ordered value: KubeOrderedValue) -> String {
     var writer = Writer()
     let text = writer.node(
       value, level: 0, parent: nil, block: true, compact: true, isKey: false, isBlockSequence: false)
@@ -26,6 +32,56 @@ public enum KubeYAML {
   public static func dump(json text: String) -> String? {
     guard let data = text.data(using: .utf8), let value = try? JSONValue.parse(data) else { return nil }
     return dump(value)
+  }
+}
+
+/// A JSON value that keeps the order of the keys of its objects, which `JSONValue` loses.
+public indirect enum KubeOrderedValue: Sendable, Equatable {
+  case null
+  case bool(Bool)
+  case number(Double)
+  case string(String)
+  case array([KubeOrderedValue])
+  case object([Member])
+
+  public struct Member: Sendable, Equatable {
+    public var key: String
+    public var value: KubeOrderedValue
+
+    public init(_ key: String, _ value: KubeOrderedValue) {
+      self.key = key
+      self.value = value
+    }
+  }
+
+  /// The value with its keys sorted as `sortKeys: true` sorts them.
+  public init(_ value: JSONValue) {
+    switch value {
+    case .null: self = .null
+    case .bool(let flag): self = .bool(flag)
+    case .number(let number): self = .number(number)
+    case .string(let string): self = .string(string)
+    case .array(let items): self = .array(items.map(KubeOrderedValue.init))
+    case .object(let members):
+      self = .object(
+        members.keys.sorted(by: Self.precedes).map { Member($0, KubeOrderedValue(members[$0]!)) })
+    }
+  }
+
+  /// The value with the keys of every object sorted.
+  public var sortingKeys: KubeOrderedValue {
+    switch self {
+    case .array(let items): .array(items.map(\.sortingKeys))
+    case .object(let members):
+      .object(
+        members.map { Member($0.key, $0.value.sortingKeys) }.sorted { Self.precedes($0.key, $1.key) })
+    default: self
+    }
+  }
+
+  /// JavaScript compares strings by their UTF-16 code units.
+  private static func precedes(_ left: String, _ right: String) -> Bool {
+    left.utf16.lexicographicallyPrecedes(right.utf16)
   }
 }
 
@@ -47,7 +103,7 @@ private struct Writer {
   var openEnded = false
 
   mutating func node(
-    _ value: JSONValue, level: Int, parent: Parent?, block: Bool, compact: Bool, isKey: Bool, isBlockSequence: Bool
+    _ value: KubeOrderedValue, level: Int, parent: Parent?, block: Bool, compact: Bool, isKey: Bool, isBlockSequence: Bool
   ) -> String {
     switch value {
     case .object(let members):
@@ -72,7 +128,7 @@ private struct Writer {
     }
   }
 
-  mutating func sequence(_ items: [JSONValue], level: Int, compact: Bool) -> String {
+  mutating func sequence(_ items: [KubeOrderedValue], level: Int, compact: Bool) -> String {
     var result = ""
     for item in items {
       let text = node(
@@ -84,11 +140,10 @@ private struct Writer {
     return result
   }
 
-  mutating func mapping(_ members: [String: JSONValue], level: Int, compact: Bool) -> String {
-    // `sortKeys: true` compares the keys as JavaScript strings, by their UTF-16 code units.
-    let keys = members.keys.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+  mutating func mapping(_ members: [KubeOrderedValue.Member], level: Int, compact: Bool) -> String {
     var result = ""
-    for key in keys {
+    for member in members {
+      let key = member.key
       var pair = ""
       if !compact || !result.isEmpty { pair += Self.nextLine(level) }
       let keyText = scalar(key, level: level + 1, parent: .mapping, isKey: true, flowOnly: false)
@@ -97,7 +152,7 @@ private struct Writer {
       pair += keyText
       if explicit { pair += Self.nextLine(level) }
       let valueText = node(
-        members[key]!, level: level + 1, parent: .mapping, block: true, compact: explicit, isKey: false,
+        member.value, level: level + 1, parent: .mapping, block: true, compact: explicit, isKey: false,
         isBlockSequence: explicit)
       pair += valueText.isEmpty || valueText.hasPrefix("\n") ? ":" : ": "
       pair += valueText

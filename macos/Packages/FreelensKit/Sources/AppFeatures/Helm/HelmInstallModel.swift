@@ -39,8 +39,11 @@ public final class HelmInstallModel: Identifiable {
   /// Called to close the sheet or the tab.
   @ObservationIgnored public var close: @MainActor () -> Void = {}
 
+  /// Values the user typed in an earlier run of the app, which replace those of the chart once.
+  @ObservationIgnored var restoredValues: String?
+
   @ObservationIgnored private let api: any HelmAPI
-  @ObservationIgnored private let clusterId: String
+  @ObservationIgnored let clusterId: String
   @ObservationIgnored private var valuesGeneration = 0
 
   public init(clusterId: String, chart: HelmChart, namespaces: [String] = [], api: any HelmAPI) {
@@ -77,9 +80,10 @@ public final class HelmInstallModel: Identifiable {
   }
 
   /// Loads the values of the chart at its version, and its versions (`load`).
+  /// A view that shows again keeps the values it has, and what the user typed in them.
   public func load() async {
     async let list: Void = loadVersions()
-    await loadValues()
+    if !hasLoadedValues { await loadValues() }
     await list
   }
 
@@ -95,13 +99,14 @@ public final class HelmInstallModel: Identifiable {
     let version = version
     let result: HelmValuesState
     do {
-      result = .loaded(
-        source: source, text: try await api.values(repo: chart.repo, chart: chart.name, version: version))
+      let text = try await api.values(repo: chart.repo, chart: chart.name, version: version)
+      result = .loaded(source: source, text: restoredValues ?? text)
     } catch {
       result = .failure(error)
     }
     guard mine == valuesGeneration else { return }
     valuesState = result
+    if result.isLoaded { restoredValues = nil }
     configurationError = nil
   }
 
@@ -109,6 +114,7 @@ public final class HelmInstallModel: Identifiable {
   public func select(version: String) async {
     guard phase == .editing, !version.isEmpty, version != self.version else { return }
     self.version = version
+    restoredValues = nil
     await loadValues()
   }
 
@@ -165,7 +171,7 @@ public final class HelmUpgradeModel: Identifiable {
   @ObservationIgnored public var close: @MainActor () -> Void = {}
 
   @ObservationIgnored private let api: any HelmAPI
-  @ObservationIgnored private let clusterId: String
+  @ObservationIgnored let clusterId: String
   @ObservationIgnored private var loadGeneration = 0
 
   /// The text of the editor. It is empty until the values load, and typing changes nothing then.
@@ -209,7 +215,9 @@ public final class HelmUpgradeModel: Identifiable {
   }
 
   /// Loads the versions of the chart of the release and the values it has (`upgradeChartModel`).
+  /// It does nothing during an upgrade.
   public func load() async {
+    guard phase != .upgrading else { return }
     loadGeneration += 1
     let mine = loadGeneration
     valuesState = .loading
@@ -236,6 +244,11 @@ public final class HelmUpgradeModel: Identifiable {
     case .failure(let failure): valuesState = .failure(failure)
     }
     phase = .editing
+  }
+
+  /// Loads unless the values are here: a view that shows again keeps what the user typed.
+  public func loadOnce() async {
+    if !hasLoadedValues { await load() }
   }
 
   /// Upgrades the release to the chosen version with the values. A failure shows in `error`.
