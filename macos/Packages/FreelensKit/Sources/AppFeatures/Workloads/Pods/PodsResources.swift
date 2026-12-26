@@ -138,7 +138,7 @@ enum PodsResources {
 
   // MARK: Menu
 
-  /// The items of the menu of a pod: Attach to Pod, Shell and Logs, which open in the dock. An item
+  /// The items of the menu of a pod: Attach to Pod, Shell, Debug and Logs, which open in the dock. An item
   /// shows once the dock sets its action. A pod with one container has a plain item for each action,
   /// a pod with more has a submenu of its containers, the default one marked (`PodMenuItem`).
   static func menuItems(_ pod: Pod, context: ResourceContext) -> [ObjectMenuItem] {
@@ -176,6 +176,14 @@ enum PodsResources {
     }
     add("pod-attach-menu", "Attach to Pod", image: "link", containers: runningContainers, action: actions.attach)
     add("pod-shell-menu", "Shell", image: "terminal", containers: runningContainers, action: actions.shell)
+    if actions.debug != nil {
+      let reason = PodDebug.unavailableReason(pod)
+      items.append(
+        ObjectMenuItem(
+          id: "debug-container-menu", title: "Debug...", systemImage: "ladybug", isDisabled: reason != nil,
+          help: reason ?? "Debug pod"
+        ) { PodDebugDialogs.shared.open(pod, context: context) })
+    }
     add("pod-logs-menu", "Logs", image: "text.alignleft", containers: all, action: actions.logs)
     return items
   }
@@ -195,6 +203,7 @@ struct PodsPage: View {
     // Reading these makes the page, and with it the sort, follow new metrics and warnings.
     let _ = (model.metricsVersion, model.warnings)
     ResourceListPage(list: PodsResources.list(model: model), context: context)
+      .podDebugSheet()
       .task(id: context.clusterId) { await model.runMetrics(session: context.session) }
       .task(id: context.clusterId) { await model.runEvents(session: context.session) }
   }

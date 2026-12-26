@@ -134,6 +134,8 @@ public final class ResourceActionSlots {
   public var shell: (@MainActor (ResourceObjectRef, String?) -> Void)?
   /// Attaches to a container of a pod in the dock.
   public var attach: (@MainActor (ResourceObjectRef, String?) -> Void)?
+  /// Creates a debug container of a pod of a cluster and attaches to it, in the dock.
+  var debug: (@MainActor (String, DebugContainerSpec) -> Void)?
   /// Opens the dialog that forwards a port of a pod or a service. The second value is the port.
   public var portForward: (@MainActor (ResourceObjectRef, Int?) -> Void)?
 

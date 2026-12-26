@@ -43,6 +43,10 @@ enum TerminalDockTab {
     center.resources?.actions.attach = { [weak center] object, container in
       center.map { openPod(in: $0, object: object, container: container, attach: true) }
     }
+    center.resources?.actions.debug = { [weak center] clusterId, spec in
+      center?.store(for: clusterId).createTab(
+        kind: kind, title: "Debug: \(spec.pod) (namespace: \(spec.namespace))", extra: ["debugContainer": spec.stored])
+    }
     PodDebugActions.shared.attach = { [weak center] object, container in
       center.map { attachDebugContainer(in: $0, object: object, container: container) }
     }
