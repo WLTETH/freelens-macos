@@ -59,7 +59,8 @@ messaging), `shell` (the proxy, for web sockets) and `storage`.
   `title` and `pinned`. Use the names of the Electron app (`node`,
   `podTerminal`, `nodeDrain`), so that both apps read the same tabs.
 - `context.storage.read(key)` and `write(value, for: key)` keep the data of the
-  tabs in the local storage of the cluster, under the Electron keys.
+  tabs in the local storage of the cluster (`FrameStorage`), under the Electron
+  keys. Use it for every entry of that file.
 - `createTab`, `selectTab`, `renameTab`, `closeTab`, `open` and `close` are on
   `DockStore`.
 

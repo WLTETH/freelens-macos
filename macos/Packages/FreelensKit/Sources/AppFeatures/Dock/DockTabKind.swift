@@ -87,5 +87,5 @@ public struct DockContext {
   public var resources: ClusterResources? { center.resources }
   public var shell: ShellModel? { center.shell }
   /// The local storage of the cluster, for the data of the tabs of a kind.
-  public var storage: DockStorage { center.storage(for: clusterId) }
+  public var storage: FrameStorage { center.storage(for: clusterId) }
 }

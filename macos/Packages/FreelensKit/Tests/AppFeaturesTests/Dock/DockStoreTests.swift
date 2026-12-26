@@ -50,7 +50,7 @@ private func center(
     isValid: { _, _ in isValid })
   return DockCenter(
     kinds: [kind],
-    persistence: { id in DockStoragePersistence(storage: DockStorage(clusterId: id) { storage }) })
+    persistence: { id in DockStoragePersistence(storage: FrameStorage(clusterId: id) { storage }) })
 }
 
 @MainActor
@@ -207,6 +207,37 @@ private func loadedStore(_ docks: DockCenter) async -> DockStore {
     #expect(!store.isOpen)
     store.toggle()
     #expect(store.fullSize)
+  }
+}
+
+/// A file whose reads are slow, so that writes that did not wait for each other would overlap.
+private final class SlowStorage: ShellMessaging {
+  let file = FrameStorageFake()
+
+  func request(_ channel: String, payload: JSONValue) async throws -> JSONValue {
+    let answer = try await file.request(channel, payload: payload)
+    if channel == "read-frame-local-storage" { try await Task.sleep(for: .milliseconds(20)) }
+    return answer
+  }
+
+  func send(message channel: String, payload: JSONValue) async throws {}
+
+  func messages(on channel: String) async throws -> AsyncThrowingStream<JSONValue, Error> {
+    AsyncThrowingStream { $0.finish() }
+  }
+}
+
+@MainActor
+@Suite struct FrameStorageTests {
+  @Test func keepsTheEntriesOfSavesThatRunAtTheSameTime() async {
+    let storage = SlowStorage()
+    let dock = DockStoragePersistence(storage: FrameStorage(clusterId: "c2") { storage })
+    let forwards = FrameStoragePersistence(clusterId: "c2", messaging: storage)
+    async let first: Void = dock.save(["isOpen": true])
+    async let second: Void = forwards.save([PortForwardFixtures.forward("web")])
+    _ = await (first, second)
+    #expect(storage.file.state["dock"] == ["isOpen": true])
+    #expect(storage.file.state["port_forwards"] != nil)
   }
 }
 

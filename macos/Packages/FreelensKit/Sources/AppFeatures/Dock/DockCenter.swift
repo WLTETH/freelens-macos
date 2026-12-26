@@ -25,7 +25,6 @@ public final class DockCenter: ShellDock {
   /// The close confirmations.
   let confirm: ConfirmPresenter
   private var stores: [String: DockStore] = [:]
-  private var storages: [String: DockStorage] = [:]
   private let persistence: (@MainActor (String) -> any DockPersistence)?
 
   init(
@@ -55,11 +54,8 @@ public final class DockCenter: ShellDock {
   /// The dock of the cluster that shows, for an action of one of its pages.
   public var activeStore: DockStore? { shell?.navigator.current.clusterId.map(store(for:)) }
 
-  public func storage(for clusterId: String) -> DockStorage {
-    if let storage = storages[clusterId] { return storage }
-    let storage = DockStorage(clusterId: clusterId) { @MainActor [weak self] in self?.resources?.messaging }
-    storages[clusterId] = storage
-    return storage
+  public func storage(for clusterId: String) -> FrameStorage {
+    FrameStorage(clusterId: clusterId) { @MainActor [weak self] in self?.resources?.messaging }
   }
 
   public func kind(for tab: DockTab) -> DockTabKind? {
