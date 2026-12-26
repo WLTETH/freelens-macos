@@ -74,6 +74,39 @@ export interface ExtensionHostFile {
   data: string;
 }
 
+/** The version of the messages between a frame context and the native app. */
+export const extensionHostVersion = 1;
+
+/**
+ * The header, with a random value of the frame, that the native app wants on
+ * each request to a path of its own under the origin of the frame. A page in
+ * an iframe does not know the value.
+ */
+export interface RequestHeader {
+  name: string;
+  value: string;
+}
+
+/** The path for a synchronous `extensionHostChannels` request of a frame. */
+export const syncRequestPath = "/host/sync";
+
+/** The transport of a frame context: what it sends before and besides `FrameToNativeMessage`. */
+export type FrameTransportMessage =
+  | { type: "hello"; version: number }
+  /** A request for the sidecar, on a channel of `extensionHostChannels`. */
+  | { type: "request"; id: string; channel: string; payload: unknown };
+
+/** The transport of the native app, besides `NativeToFrameMessage`. */
+export type NativeTransportMessage =
+  /** The answer to `hello`. */
+  | { type: "start"; version: number; requestHeader: RequestHeader }
+  | ({ type: "response"; id: string } & NativeResponse)
+  /** An event of `extensionHostChannels.messages` for this frame. */
+  | { type: "event"; payload: ExtensionHostMessage };
+
+/** The answer to a request, also the body of the answer to a synchronous one. */
+export type NativeResponse = { ok: true; payload: unknown } | { ok: false; error: { code: string; message: string } };
+
 /**
  * The longest text in one frame of the control channel, in UTF-16 units. A
  * frame has at most 16 MiB, and JSON writes a unit with at most six bytes.
