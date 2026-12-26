@@ -148,6 +148,16 @@ final class NodeDrains {
     await NodeDrainer(client: context.session.client, installationId: installationId).unmark(node: node)
   }
 
+  /// The terminals of a cluster that disconnects end, so its drains stop, and their tabs say that the
+  /// drain has ended.
+  func clusterDisconnected(_ clusterId: String) {
+    for (tabId, session) in tabs where session.clusterId == clusterId { tabClosed(tabId) }
+    for (key, session) in running where session.clusterId == clusterId {
+      session.stop()
+      running[key] = nil
+    }
+  }
+
   /// Closing the tab of a drain that runs stops it, as it stops kubectl.
   func tabClosed(_ tabId: String) {
     tabs.removeValue(forKey: tabId)?.task?.cancel()

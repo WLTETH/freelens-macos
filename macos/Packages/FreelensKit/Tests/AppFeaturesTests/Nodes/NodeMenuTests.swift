@@ -153,4 +153,35 @@ import Testing
     await waitUntilLoaded { !session.isRunning }
     #expect(session.state == .stopped)
   }
+
+  @Test func stopsTheDrainsOfAClusterThatDisconnects() async throws {
+    // The removal of the pod is refused for now, again and again, so the drain goes on until it is stopped.
+    let transport = ScriptedTransport { request in
+      let path = String(request.path.dropFirst(KubeClient.apiBase.count).prefix { $0 != "?" })
+      switch (request.method, path) {
+      case ("GET", "/api/v1/pods"):
+        return (200, #"{"kind":"List","metadata":{"resourceVersion":"1"},"items":[{"metadata":{"name":"p","namespace":"default","uid":"u"}}]}"#)
+      case ("DELETE", _): return (429, #"{"kind":"Status","code":429,"message":"later"}"#)
+      default: return (200, #"{"metadata":{"name":"n1"},"spec":{"unschedulable":true}}"#)
+      }
+    }
+    let context = context(transport)
+    let drains = NodeDrains()
+    drains.setInstallationId("me")
+    let frame = ClusterFrameModel(defaults: ResourceKitFixtures.defaults())
+    frame.applyStateChange(["clusterId": "c1", "state": ["disconnected": false]])
+    let docks = DockCenter(kinds: [NodeDrainDockTab.kind(drains: drains)], frame: frame)
+    defer { withExtendedLifetime(docks) {} }
+    let sleep: @Sendable (Duration) async throws -> Void = { _ in try await Task.sleep(for: .milliseconds(5)) }
+    let started = drains.start(node: "n1", context: context, sleep: sleep)
+    let session = try #require(started)
+    let dock = docks.store(for: "c1")
+    await waitUntilLoaded { session.lines.contains { $0.isError } }
+    let tabId = try #require(dock.selectedTabId)
+    frame.applyStateChange(["clusterId": "c1", "state": ["disconnected": true]])
+    await waitUntilLoaded { !session.isRunning }
+    #expect(session.state == .stopped)
+    #expect(drains.session(tabId: tabId) == nil)
+    #expect(dock.tab(tabId) != nil)
+  }
 }

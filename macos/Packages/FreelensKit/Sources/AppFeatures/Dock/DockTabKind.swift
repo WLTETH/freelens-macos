@@ -26,6 +26,9 @@ public struct DockTabKind {
   public var onClose: (DockTab, DockContext) -> Void
   /// `false` for a saved tab that cannot be shown any more.
   public var isValid: (DockTab, DockContext) -> Bool
+  /// Runs when a cluster disconnects. The Electron app removes the frame of the cluster then, which
+  /// ends what its tabs run; the tabs stay.
+  public var onDisconnect: (_ clusterId: String) -> Void
   /// Runs once at the start of the app, for the actions that open a tab of the kind.
   public var install: (DockCenter) -> Void
 
@@ -36,6 +39,7 @@ public struct DockTabKind {
     confirmClose: @escaping (DockTab, DockContext) -> DockCloseConfirmation? = { _, _ in nil },
     onClose: @escaping (DockTab, DockContext) -> Void = { _, _ in },
     isValid: @escaping (DockTab, DockContext) -> Bool = { _, _ in true },
+    onDisconnect: @escaping (String) -> Void = { _ in },
     install: @escaping (DockCenter) -> Void = { _ in }
   ) {
     self.kind = kind
@@ -47,6 +51,7 @@ public struct DockTabKind {
     self.confirmClose = confirmClose
     self.onClose = onClose
     self.isValid = isValid
+    self.onDisconnect = onDisconnect
     self.install = install
   }
 }

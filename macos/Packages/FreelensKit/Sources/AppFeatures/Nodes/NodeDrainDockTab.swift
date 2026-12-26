@@ -14,6 +14,7 @@ enum NodeDrainDockTab {
       kind: "terminal", systemImage: "terminal", matches: { $0.extra["nodeDrain"] != nil },
       content: { tab, _ in NodeDrainView(tab: tab, drains: drains) },
       onClose: { tab, _ in drains.tabClosed(tab.id) },
+      onDisconnect: { drains.clusterDisconnected($0) },
       install: { drains.docks = $0 })
   }
 }

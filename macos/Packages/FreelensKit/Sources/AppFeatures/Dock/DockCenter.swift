@@ -4,6 +4,7 @@
  */
 
 import DesignSystem
+import Observation
 import SwiftUI
 
 /// The place of the dock in the window.
@@ -48,7 +49,21 @@ public final class DockCenter: ShellDock {
       persistence: persistence?(clusterId) ?? DockStoragePersistence(storage: storage(for: clusterId)))
     store.center = self
     stores[clusterId] = store
+    followConnection(of: clusterId, wasDisconnected: frame?.state(of: clusterId).disconnected ?? true)
     return store
+  }
+
+  private func followConnection(of clusterId: String, wasDisconnected: Bool) {
+    guard let frame else { return }
+    let isDisconnected = frame.state(of: clusterId).disconnected
+    withObservationTracking {
+      _ = frame.state(of: clusterId)
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.followConnection(of: clusterId, wasDisconnected: isDisconnected) }
+    }
+    if isDisconnected, !wasDisconnected {
+      for kind in kinds { kind.onDisconnect(clusterId) }
+    }
   }
 
   /// The dock of the cluster that shows, for an action of one of its pages.

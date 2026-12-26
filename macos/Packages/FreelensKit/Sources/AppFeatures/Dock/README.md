@@ -46,6 +46,7 @@ the tabs.
 | `accessory`    | A control in the tab, such as "Restart session".                                                                          |
 | `confirmClose` | A question before the user closes the tab; `nil` closes it at once. `DockStore.closeTab` never asks.                      |
 | `onClose`      | Runs after the tab is closed: stop what it runs and drop its data.                                                        |
+| `onDisconnect` | Runs when a cluster disconnects. End what the tabs of that cluster run, as removing its frame does.                       |
 | `isValid`      | `false` closes a saved tab at load, as `tabDataValidator` does for logs.                                                  |
 | `install`      | Runs once at start. Set the action slots here (`docks.resources?.actions`, `NodeShellActions.shared`, `HelmEditorSlots`). |
 
