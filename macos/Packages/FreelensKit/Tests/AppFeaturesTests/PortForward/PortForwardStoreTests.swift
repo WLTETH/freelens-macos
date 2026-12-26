@@ -297,6 +297,19 @@ import Testing
     #expect(rig.store.forwards.map(\.status) == [.disabled])
   }
 
+  @Test func aSavedForwardThatDoesNotStartAtLaunchStaysActiveInTheSavedList() async {
+    let rig = Rig(saved: [PortForwardFixtures.forward("on", forwardPort: 8000)])
+    rig.backend.fail("on")
+    await rig.store.load()
+    await rig.store.flush()
+    #expect(rig.store.forwards.map(\.status) == [.disabled])
+    #expect(await rig.persistence.load()?.map(\.status) == [.active])
+    // Once the user stops it, the saved state follows.
+    try? await rig.store.stop(PortForwardFixtures.forward("on"))
+    await rig.store.flush()
+    #expect(await rig.persistence.load()?.map(\.status) == [.disabled])
+  }
+
   @Test func loadRunsOnce() async {
     let rig = Rig(saved: [PortForwardFixtures.forward("on", forwardPort: 8000)])
     await rig.store.load()
