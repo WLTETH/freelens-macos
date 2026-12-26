@@ -15,11 +15,15 @@ final class DockTabData {
   private var isLoaded = false
   /// What changed before the stored entries could be read; `.some(nil)` removes.
   private var pending: [String: JSONValue?] = [:]
-  private var last: Task<Void, Never>?
+  /// Changes that the storage has not taken yet.
+  private var isDirty = false
+  private var writer: Task<Void, Never>?
+  private let retry: Duration
   private let key: String
   private let storage: FrameStorage
 
-  init(key: String, storage: FrameStorage) {
+  init(key: String, storage: FrameStorage, retry: Duration = .seconds(1)) {
+    self.retry = retry
     self.key = key
     self.storage = storage
   }
@@ -57,15 +61,37 @@ final class DockTabData {
 
   func set(_ tabId: String, _ value: JSONValue?) {
     if isLoaded { stored[tabId] = value } else { pending[tabId] = .some(value) }
-    let previous = last
-    last = Task {
-      await previous?.value
-      await load()
-      // Without the stored entries, a write would drop those of the other tabs.
-      guard isLoaded else { return }
-      await storage.write(stored.isEmpty ? nil : .object(stored), for: key)
+    isDirty = true
+    guard writer == nil else { return }
+    writer = Task {
+      // A write can fail, as while the sidecar restarts: it runs again until the storage takes it.
+      while isDirty {
+        await load()
+        // Without the stored entries, a write would drop those of the other tabs.
+        if isLoaded {
+          isDirty = false
+          if await storage.write(stored.isEmpty ? nil : .object(stored), for: key) { continue }
+          isDirty = true
+        }
+        try? await Task.sleep(for: retry)
+      }
+      writer = nil
     }
   }
 
-  func flush() async { await last?.value }
+  /// Waits until the storage has what `data` holds, but no longer than `limit`.
+  static func flush(_ data: [DockTabData]? = nil, within limit: Duration) async {
+    let data = data ?? Array(all.values)
+    let deadline = ContinuousClock.now + limit
+    while data.contains(where: { $0.writer != nil }), ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+  }
+}
+
+/// The writes of the dock tabs that are under way, for the app to wait for before it quits.
+public enum DockWrites {
+  @MainActor public static func flush(within limit: Duration) async {
+    await DockTabData.flush(within: limit)
+  }
 }

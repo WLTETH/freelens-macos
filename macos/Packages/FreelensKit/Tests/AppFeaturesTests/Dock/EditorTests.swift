@@ -280,3 +280,42 @@ private func ordered(_ json: String) throws -> KubeOrderedValue {
     #expect(changes.last == "loaded: true\n")
   }
 }
+
+/// The local storage file of a cluster, behind a sidecar that can be down.
+private final class RestartingStorage: ShellMessaging {
+  private let file = Mutex<(isDown: Bool, state: [String: JSONValue])>((true, [:]))
+
+  var state: [String: JSONValue] { file.withLock { $0.state } }
+  func start() { file.withLock { $0.isDown = false } }
+
+  func request(_ channel: String, payload: JSONValue) async throws -> JSONValue {
+    try file.withLock { file in
+      if file.isDown { throw KubeError.invalidResponse("restarting") }
+      if channel == "write-frame-local-storage", case .object(let state)? = payload["state"] { file.state = state }
+      return ["callWasSuccessful": true, "response": .object(file.state)]
+    }
+  }
+
+  func send(message channel: String, payload: JSONValue) async throws {}
+
+  func messages(on channel: String) async throws -> AsyncThrowingStream<JSONValue, Error> {
+    AsyncThrowingStream { $0.finish() }
+  }
+}
+
+@MainActor
+@Suite struct DockTabDataTests {
+  @Test func aWriteDuringARestartRunsAgainAndTheWaitForItIsBounded() async {
+    let storage = RestartingStorage()
+    let data = DockTabData(
+      key: "create_resource", storage: FrameStorage(clusterId: "c-restart") { storage }, retry: .milliseconds(20))
+    data.set("t1", "kind: Pod")
+    let started = ContinuousClock.now
+    await DockTabData.flush([data], within: .milliseconds(100))
+    #expect(ContinuousClock.now - started < .seconds(1))
+    #expect(storage.state.isEmpty)
+    storage.start()
+    await DockTabData.flush([data], within: .seconds(5))
+    #expect(storage.state["create_resource"] == .object(["t1": "kind: Pod"]))
+  }
+}
