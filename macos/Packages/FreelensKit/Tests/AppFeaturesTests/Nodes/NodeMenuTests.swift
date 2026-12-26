@@ -101,7 +101,7 @@ import Testing
     #expect(notifications.notifications.isEmpty)
   }
 
-  @Test func showsTheProgressOfADrainAndEndsItWhenTheNodeIsDrained() async throws {
+  @Test func showsADrainInATabOfTheDockAndKeepsItsProgress() async throws {
     let transport = ScriptedTransport { request in
       let path = String(request.path.dropFirst(KubeClient.apiBase.count).prefix { $0 != "?" })
       switch (request.method, path) {
@@ -112,13 +112,45 @@ import Testing
     let context = context(transport)
     let drains = NodeDrains()
     drains.setInstallationId("me")
+    let docks = DockCenter(kinds: [NodeDrainDockTab.kind(drains: drains)])
+    defer { withExtendedLifetime(docks) {} }
     let session = try #require(drains.start(node: "n1", context: context))
-    #expect(drains.shown === session)
-    #expect(session.title == "Drain: n1")
+    let dock = docks.store(for: "c1")
+    let tab = try #require(dock.selectedTab)
+    #expect(tab.kind == "terminal" && tab.title == "Drain: n1 (2)" && dock.isOpen)
+    #expect(tab.extra["nodeDrain"]?["node"] == "n1")
+    #expect(docks.kind(for: tab) != nil)
+    #expect(drains.session(tabId: tab.id) === session)
     await waitUntilLoaded { !session.isRunning }
     #expect(session.state == .drained)
     #expect(session.lines.last?.text == "node/n1 drained")
-    drains.close(session)
-    #expect(drains.shown == nil)
+    dock.closeTab(tab.id)
+    #expect(drains.session(tabId: tab.id) == nil)
+  }
+
+  @Test func stopsTheDrainWhenItsTabCloses() async throws {
+    // The removal of the pod is refused for now, again and again, so the drain goes on until it is stopped.
+    let transport = ScriptedTransport { request in
+      let path = String(request.path.dropFirst(KubeClient.apiBase.count).prefix { $0 != "?" })
+      switch (request.method, path) {
+      case ("GET", "/api/v1/pods"):
+        return (200, #"{"kind":"List","metadata":{"resourceVersion":"1"},"items":[{"metadata":{"name":"p","namespace":"default","uid":"u"}}]}"#)
+      case ("DELETE", _): return (429, #"{"kind":"Status","code":429,"message":"later"}"#)
+      default: return (200, #"{"metadata":{"name":"n1"},"spec":{"unschedulable":true}}"#)
+      }
+    }
+    let context = context(transport)
+    let drains = NodeDrains()
+    drains.setInstallationId("me")
+    let docks = DockCenter(kinds: [NodeDrainDockTab.kind(drains: drains)])
+    defer { withExtendedLifetime(docks) {} }
+    let sleep: @Sendable (Duration) async throws -> Void = { _ in try await Task.sleep(for: .milliseconds(5)) }
+    let started = drains.start(node: "n1", context: context, sleep: sleep)
+    let session = try #require(started)
+    let dock = docks.store(for: "c1")
+    await waitUntilLoaded { session.lines.contains { $0.isError } }
+    dock.closeTab(try #require(dock.selectedTabId))
+    await waitUntilLoaded { !session.isRunning }
+    #expect(session.state == .stopped)
   }
 }
