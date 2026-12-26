@@ -50,6 +50,10 @@ import Testing
     #expect(try value(".bar[::2]", #"{"bar":["a","b","c"]}"#) == .array([.string("a"), .string("c")]))
     #expect(try value(".bar[*]", #"{"bar":[]}"#) == .array([]))
     #expect(try value(".m.*", #"{"m":{"b":2,"a":1}}"#) == .array([.number(1), .number(2)]))
+    // The keys that are array indices come first, ascending, as in `Object.keys`.
+    #expect(
+      try value(".m.*", #"{"m":{"b":"b","10":"ten","a":"a","2":"two"}}"#)
+        == .array([.string("two"), .string("ten"), .string("a"), .string("b")]))
   }
 
   @Test func filtersByAComparison() throws {

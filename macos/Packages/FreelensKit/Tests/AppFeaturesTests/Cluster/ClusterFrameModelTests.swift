@@ -175,7 +175,8 @@ import Testing
 
     // Leaving the cluster and coming back does, as the view of the cluster opens again.
     shell.navigator.navigate(to: .catalog())
-    try? await Task.sleep(for: .milliseconds(20))
+    // Two moves the model sees at once are one: wait until it has seen the view close.
+    await waitUntil { frame.openedClusterId == nil }
     shell.navigator.navigate(to: .cluster(id: "c1"))
     await waitUntil { activations(messaging).count == 2 }
     #expect(activations(messaging).count == 2)

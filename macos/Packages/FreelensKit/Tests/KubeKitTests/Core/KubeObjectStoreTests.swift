@@ -340,8 +340,13 @@ func pagedPods(count: Int, namespace: String = "default", version: String = "100
     let store = store(transport, reconnect: reconnect)
     await store.loadAll()
 
-    _ = await store.subscribe()
-    try await Task.sleep(for: .milliseconds(100))
+    let subscription = await store.subscribe()
+    // The watch starts in a task of its own, so wait for its first request instead of a
+    // fixed time after `subscribe`: on a busy machine the task may not have run by then.
+    #expect(await eventually { transport.requests.filter { $0.path.contains("watch=1") }.count == 1 })
+    // A retry would follow within a few milliseconds (restart delay 5 ms, reconnect wait 1 ms).
+    try await Task.sleep(for: .milliseconds(300))
+    subscription.cancel()
 
     #expect(transport.requests.filter { $0.path.contains("watch=1") }.count == 1)
     #expect(reconnect.failures.isEmpty)

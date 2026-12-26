@@ -79,8 +79,8 @@ final class FakeMessaging: ShellMessaging {
       before()
       // Let the messages pushed before the answer arrive first: wait until each reader has taken
       // what was pushed and asked for more. A reader that never started would wait forever, so the
-      // wait ends after five seconds.
-      let deadline = ContinuousClock.now + .seconds(5)
+      // wait ends after a minute.
+      let deadline = ContinuousClock.now + .seconds(60)
       while !hasDeliveredEverything, ContinuousClock.now < deadline {
         await Task.yield()
       }
@@ -117,10 +117,10 @@ private final class Reader: @unchecked Sendable {
   func next() async throws -> JSONValue? { try await iterator.next() }
 }
 
-/// Waits up to two seconds for `condition`.
+/// Waits for `condition`. The limit is long, because a loaded machine runs tasks late; a test that waits for nothing never reaches it.
 @MainActor
 func waitUntil(_ condition: @MainActor () -> Bool) async {
-  let deadline = ContinuousClock.now + .seconds(2)
+  let deadline = ContinuousClock.now + .seconds(60)
   while !condition(), ContinuousClock.now < deadline {
     try? await Task.sleep(for: .milliseconds(5))
   }
