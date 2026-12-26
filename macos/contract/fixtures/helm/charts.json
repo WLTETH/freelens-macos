@@ -17,21 +17,16 @@
             "home": "https://bitnami.com",
             "icon": "https://dyltqmyl993wv.cloudfront.net/assets/stacks/nginx/img/nginx-stack-220x234.png",
             "keywords": ["nginx", "http", "web"],
-            "maintainers": [{ "name": "Broadcom, Inc.", "url": "https://github.com/bitnami/charts" }],
+            "maintainers": [
+              {
+                "name": "Broadcom, Inc.",
+                "url": "https://github.com/bitnami/charts"
+              }
+            ],
             "sources": ["https://github.com/bitnami/charts/tree/main/bitnami/nginx"],
             "urls": ["https://charts.bitnami.com/bitnami/nginx-18.2.4.tgz"],
             "type": "application",
             "repo": "bitnami"
-          },
-          {
-            "apiVersion": "v2",
-            "name": "nginx",
-            "version": "18.2.3",
-            "appVersion": "1.27.2",
-            "created": "1730200000000",
-            "description": "NGINX Open Source is a web server",
-            "repo": "bitnami",
-            "deprecated": true
           }
         ]
       },

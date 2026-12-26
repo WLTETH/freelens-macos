@@ -190,6 +190,39 @@ describe("the Helm channels of the native bridge", () => {
     });
   });
 
+  it("answers the newest version of each chart only, which keeps a large index under the limit of a frame", async () => {
+    const version = (index: number) => ({
+      apiVersion: "v2",
+      name: "chart",
+      version: `1.0.${index}`,
+      description: "d".repeat(900),
+      urls: ["https://example.test/chart.tgz"],
+      keywords: ["a", "b", "c"],
+    });
+    const versions = Array.from({ length: 250 }, (_, index) => version(250 - index));
+    const index = Object.fromEntries(
+      ["bitnami", "other"].map((repository) => [
+        repository,
+        Object.fromEntries(Array.from({ length: 150 }, (_, chart) => [`chart-${chart}`, versions])),
+      ]),
+    );
+
+    // All the versions are over the limit of 16 MiB of a frame of the bridge.
+    expect(JSON.stringify(index).length).toBeGreaterThan(16 * 1024 * 1024);
+    di.override(listHelmChartsInjectable, () => (async () => index) as never);
+
+    const answer = await channel("helm:charts").request?.({});
+
+    expect(JSON.stringify(answer).length).toBeLessThan(1024 * 1024);
+    expect(answer).toMatchObject({ callWasSuccessful: true });
+
+    const table = (answer as { response: Record<string, Record<string, { version: string }[]>> }).response;
+
+    expect(Object.keys(table)).toEqual(["bitnami", "other"]);
+    expect(Object.keys(table.bitnami)).toHaveLength(150);
+    expect(table.bitnami["chart-7"]).toEqual([versions[0]]);
+  });
+
   it("does not need a cluster for the charts", async () => {
     const list = vi.fn(async () => ({}));
 

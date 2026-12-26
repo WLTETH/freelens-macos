@@ -67,18 +67,18 @@ channels do. They do what the `/v2/charts` and `/v2/releases` routes of main do.
 and need no entry here. Their sample answers, and those of the channels below,
 are in `macos/contract/fixtures/helm/`.
 
-| Channel                | Payload                                                                    | Response                                                |
-| ---------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `helm:charts`          | `{}`                                                                       | table of repository, chart name, list of chart versions |
-| `helm:chart-versions`  | `{ repo, chart }`                                                          | the versions of the chart                               |
-| `helm:chart-readme`    | `{ repo, chart, version? }`                                                | the readme as text                                      |
-| `helm:chart-values`    | `{ repo, chart, version? }`                                                | the default values as text                              |
-| `helm:release-history` | `{ clusterId, name, namespace }`                                           | the revisions of the release                            |
-| `helm:release-values`  | `{ clusterId, name, namespace, all? }`                                     | the values as YAML text                                 |
-| `helm:install`         | `{ clusterId, chart, version, namespace, values, name?, forceConflicts? }` | `{ log, release: { name, namespace } }`                 |
-| `helm:update`          | `{ clusterId, name, namespace, chart, version, values, forceConflicts? }`  | `{ log, release }`                                      |
-| `helm:rollback`        | `{ clusterId, name, namespace, revision }`                                 | `null`                                                  |
-| `helm:delete`          | `{ clusterId, name, namespace }`                                           | the text of Helm                                        |
+| Channel                | Payload                                                                    | Response                                                                   |
+| ---------------------- | -------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `helm:charts`          | `{}`                                                                       | table of repository, chart name, list with the newest version of the chart |
+| `helm:chart-versions`  | `{ repo, chart }`                                                          | the versions of the chart                                                  |
+| `helm:chart-readme`    | `{ repo, chart, version? }`                                                | the readme as text                                                         |
+| `helm:chart-values`    | `{ repo, chart, version? }`                                                | the default values as text                                                 |
+| `helm:release-history` | `{ clusterId, name, namespace }`                                           | the revisions of the release                                               |
+| `helm:release-values`  | `{ clusterId, name, namespace, all? }`                                     | the values as YAML text                                                    |
+| `helm:install`         | `{ clusterId, chart, version, namespace, values, name?, forceConflicts? }` | `{ log, release: { name, namespace } }`                                    |
+| `helm:update`          | `{ clusterId, name, namespace, chart, version, values, forceConflicts? }`  | `{ log, release }`                                                         |
+| `helm:rollback`        | `{ clusterId, name, namespace, revision }`                                 | `null`                                                                     |
+| `helm:delete`          | `{ clusterId, name, namespace }`                                           | the text of Helm                                                           |
 
 To add a channel of the native bridge, register an injectable of
 `nativeBridgeChannelInjectionToken`.
