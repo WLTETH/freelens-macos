@@ -56,13 +56,12 @@ describe("the Helm channels of the native bridge", () => {
   // Each action of main answers with what the fixture says, and records its arguments.
   const stub = (fixture: Fixture) => {
     const answer = fixture.response.response;
-    const record =
-      (name: string, result: unknown) =>
-      async (...args: unknown[]) => {
+    const record = (name: string, result: unknown): never =>
+      (async (...args: unknown[]) => {
         calls[name] = args;
 
         return result;
-      };
+      }) as never;
     const stubs: Record<string, () => void> = {
       "helm:charts": () => di.override(listHelmChartsInjectable, () => record("charts", answer)),
       "helm:chart-versions": () => di.override(getHelmChartVersionsInjectable, () => record("versions", answer)),
