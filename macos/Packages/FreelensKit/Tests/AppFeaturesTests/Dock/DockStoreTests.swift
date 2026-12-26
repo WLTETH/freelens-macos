@@ -253,6 +253,38 @@ private final class SlowStorage: ShellMessaging {
 }
 
 @MainActor
+@Suite struct DockFrameTests {
+  @Test func limitsTheHeightOfAStoreThatArrivesAtTheSameSize() async {
+    let storage = FrameStorageFake(["dock": ["height": 2000, "tabs": [], "isOpen": true]])
+    let docks = center(storage: storage)
+    defer { withExtendedLifetime(docks) {} }
+    let first = docks.store(for: "frame-a")
+    let second = docks.store(for: "frame-b")
+    await second.load()
+    func frame(_ store: DockStore?) -> DockFrame {
+      DockFrame(content: AnyView(Color.clear), store: store, confirm: docks.confirm)
+    }
+    let view = NSHostingView(rootView: frame(nil))
+    view.sizingOptions = []
+    let window = NSWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.borderless], backing: .buffered,
+      defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    window.orderFrontRegardless()
+    defer { window.close() }
+
+    view.rootView = frame(first)
+    await waitUntilLoaded { first.shownHeight <= 518 && first.maxHeight == 518 }
+    view.rootView = frame(second)
+    await waitUntilLoaded { second.maxHeight == 518 }
+    #expect(second.maxHeight == 518)
+    #expect(second.shownHeight == 518)
+    #expect(second.height == 2000)
+  }
+}
+
+@MainActor
 @Suite struct DockShortcutTests {
   @Test func matchesTheKeysOfTheElectronDock() {
     #expect(DockShortcut.match(keyCode: 53, flags: .shift) == .minimise)

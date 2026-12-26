@@ -17,6 +17,7 @@ struct DockFrame: View {
   let content: AnyView
   let store: DockStore?
   let confirm: ConfirmPresenter
+  @State private var height: Double?
 
   var body: some View {
     let fills = store.map { $0.fullSize && $0.isOpen } ?? false
@@ -30,11 +31,19 @@ struct DockFrame: View {
           .id(store.clusterId)
       }
     }
-    .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { height in
-      store?.setMaxHeight(height - reservedHeight)
+    .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { height = $0 }
+    // Also for the store of another cluster, which gets its limit while the size stays.
+    .onChange(of: Limit(clusterId: store?.clusterId, height: height), initial: true) {
+      if let height { store?.setMaxHeight(height - reservedHeight) }
     }
     .confirmDialog(confirm)
   }
+}
+
+/// What the height limit of a dock depends on.
+private struct Limit: Equatable {
+  var clusterId: String?
+  var height: Double?
 }
 
 /// The dock: the resize edge, the tab bar and the content of the selected tab.
