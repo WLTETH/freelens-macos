@@ -65,6 +65,7 @@ public struct HelmInstallView: View {
       }
       ZStack {
         HelmValuesEditor(text: $model.values) { model.configurationError = $0 }
+          .disabled(!model.hasLoadedValues)
           .opacity(model.isLoadingValues ? 0 : 1)
         if model.isLoadingValues {
           ProgressView().controlSize(.small).accessibilityLabel("Loading values")
@@ -175,6 +176,7 @@ public struct HelmUpgradeView: View {
       }
       ZStack {
         HelmValuesEditor(text: $model.values) { model.configurationError = $0 }
+          .disabled(!model.hasLoadedValues)
           .opacity(model.phase == .loading ? 0 : 1)
         if model.phase == .loading {
           ProgressView().controlSize(.small).accessibilityLabel("Loading values")
@@ -201,7 +203,7 @@ public struct HelmUpgradeView: View {
       }
     }
     .padding(16)
-    .task { await model.load() }
+    .task { await model.loadOnce() }
   }
 }
 

@@ -1,0 +1,194 @@
+[
+  {
+    "type": "start",
+    "version": 1,
+    "requestHeader": {
+      "name": "x-freelens-host",
+      "value": "random"
+    }
+  },
+  {
+    "type": "response",
+    "id": "1",
+    "ok": true,
+    "payload": {
+      "value": {
+        "text": "1"
+      }
+    }
+  },
+  {
+    "type": "response",
+    "id": "1",
+    "ok": false,
+    "error": {
+      "code": "handler-failed",
+      "message": "wrong"
+    }
+  },
+  {
+    "type": "event",
+    "payload": {
+      "frame": "root",
+      "channel": "some-channel",
+      "args": {
+        "text": "[\"a\",1,\"0\",\"a\"]"
+      }
+    }
+  },
+  {
+    "type": "mount",
+    "slot": "some-slot",
+    "group": "some-group",
+    "registration": "some-extension:kubeObjectMenuItems:0",
+    "component": "MenuItem",
+    "subject": {
+      "object": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+          "name": "some-pod",
+          "namespace": "default",
+          "uid": "some-uid",
+          "resourceVersion": "1",
+          "selfLink": ""
+        }
+      },
+      "toolbar": true
+    }
+  },
+  {
+    "type": "update",
+    "slot": "some-slot",
+    "subject": {
+      "entityId": "some-entity"
+    }
+  },
+  {
+    "type": "update",
+    "slot": "some-slot",
+    "subject": {
+      "category": {
+        "group": "entity.k8slens.dev",
+        "kind": "WebLink"
+      }
+    }
+  },
+  {
+    "type": "update",
+    "slot": "some-slot",
+    "subject": {
+      "object": {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+          "name": "some-pod",
+          "namespace": "default",
+          "uid": "some-uid",
+          "resourceVersion": "1",
+          "selfLink": ""
+        }
+      },
+      "value": 1,
+      "column": {
+        "name": "Replicas",
+        "type": "integer",
+        "jsonPath": ".spec.replicas"
+      }
+    }
+  },
+  {
+    "type": "unmount",
+    "slot": "some-slot"
+  },
+  {
+    "type": "layout",
+    "groups": [
+      {
+        "id": "some-group",
+        "clip": {
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200
+        },
+        "offset": {
+          "x": 0,
+          "y": 10
+        }
+      }
+    ],
+    "slots": [
+      {
+        "slot": "some-slot",
+        "x": 0,
+        "y": 40,
+        "width": 300,
+        "height": null
+      }
+    ],
+    "occluders": [
+      {
+        "x": 200,
+        "y": 0,
+        "width": 100,
+        "height": 200
+      }
+    ]
+  },
+  {
+    "type": "scroll",
+    "group": "some-group",
+    "offset": {
+      "x": 0,
+      "y": 12.5
+    }
+  },
+  {
+    "type": "call",
+    "id": "some-call",
+    "registration": "some-extension:commands:0",
+    "callback": "action",
+    "subject": {}
+  },
+  {
+    "type": "route",
+    "action": "push",
+    "url": "/catalog",
+    "state": null
+  },
+  {
+    "type": "route",
+    "action": "pop",
+    "url": "/",
+    "state": "[\"o\",\"a\",1]"
+  },
+  {
+    "type": "pointer-down"
+  },
+  {
+    "type": "open-menu",
+    "menu": "some-menu",
+    "object": {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "some-pod",
+        "namespace": "default",
+        "uid": "some-uid",
+        "resourceVersion": "1",
+        "selfLink": ""
+      }
+    }
+  },
+  {
+    "type": "click-menu-item",
+    "menu": "some-menu",
+    "source": "kubeObjectHandlers",
+    "item": "1"
+  },
+  {
+    "type": "close-menu",
+    "menu": "some-menu"
+  }
+]

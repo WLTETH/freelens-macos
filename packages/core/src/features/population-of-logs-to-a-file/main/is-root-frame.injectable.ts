@@ -6,6 +6,10 @@
 import { getInjectable } from "@ogre-tools/injectable";
 import { webFrameMain } from "electron";
 import freelensProxyPortInjectable from "../../../main/freelens-proxy/freelens-proxy-port.injectable";
+import {
+  extensionHostProcessId,
+  extensionHostRootFrameId,
+} from "../../../main/native-bridge/extension-host/frames.injectable";
 
 import type { LogSender } from "./log-sender";
 
@@ -22,6 +26,11 @@ const isRootFrameInjectable = getInjectable({
     const freelensProxyPort = di.inject(freelensProxyPortInjectable);
 
     return ({ processId, frameId }) => {
+      // A frame context of the native macOS app, whose event main makes itself
+      if (processId === extensionHostProcessId) {
+        return frameId === extensionHostRootFrameId;
+      }
+
       const frame = webFrameMain.fromId(processId, frameId);
 
       if (!frame || frame.detached || frame.parent !== null) {

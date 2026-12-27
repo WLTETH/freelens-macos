@@ -40,16 +40,17 @@ public struct FrameStorage: Sendable {
     }
   }
 
-  /// Writes the entry of `key`; `nil` removes it.
-  public func write(_ value: JSONValue?, for key: String) async {
+  /// Writes the entry of `key`; `nil` removes it. False when main could not take it.
+  @discardableResult
+  public func write(_ value: JSONValue?, for key: String) async -> Bool {
     await FrameStorageQueue.shared.run(clusterId) {
       // A file that cannot be read is not written over: its other entries would be lost.
-      guard let messaging = await messaging(), var state = await readState(messaging), state[key] != value else {
-        return
-      }
+      guard let messaging = await messaging(), var state = await readState(messaging) else { return false }
+      if state[key] == value { return true }
       state[key] = value
-      _ = try? await messaging.request(
+      let answer = try? await messaging.request(
         Self.writeChannel, payload: .object(["storage": storage, "state": .object(state)]))
+      return answer?["callWasSuccessful"] == .bool(true)
     }
   }
 }

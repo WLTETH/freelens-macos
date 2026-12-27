@@ -15,6 +15,9 @@ publish: []
 ## Files in app.asar
 files:
   - static
+  ## The extension host is for the native macOS app, whose sidecar is packaged
+  ## without electron-builder
+  - "!static/build/extension-host"
   ## Workspace packages are bundled from TypeScript source into
   ## static/build by electron-vite and never required at runtime
   - "!node_modules/@freelensapp/**"

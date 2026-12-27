@@ -50,6 +50,9 @@ the tabs.
 | `isValid`      | Async. `false` closes a saved tab at load, as `tabDataValidator` does; it may read `context.storage`.                     |
 | `install`      | Runs once at start. Set the action slots here (`docks.resources?.actions`, `NodeShellActions.shared`, `HelmEditorSlots`). |
 
+`isValid` returns `true` when `context.storage.read` gives `nil`: the file could
+not be read, as after a lost connection, and that must not close valid tabs.
+
 ## What a tab gets
 
 `DockContext` has the `dock` (`DockStore`), `clusterId`, `session`

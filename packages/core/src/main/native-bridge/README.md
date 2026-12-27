@@ -80,6 +80,32 @@ are in `macos/contract/fixtures/helm/`.
 | `helm:rollback`        | `{ clusterId, name, namespace, revision }`                                 | `null`                                                                     |
 | `helm:delete`          | `{ clusterId, name, namespace }`                                           | the text of Helm                                                           |
 
+### Channels of the extension host
+
+The app relays these for the frame contexts of the extension host, which
+`freelens/src/extension-host/README.md` describes. `frame` is `root` or the id
+of a cluster. A value is `{ "text": "…" }` in the encoding of
+`common/extension-host/structured-clone-json.ts`, or
+`{ "parts": "<id>", "count": <n> }` when it is longer than one part. An answer
+with a value is `{ "value": … }`, or `{ "error": "<text>" }` when the handler
+failed.
+
+| Channel                    | Frame     | Payload or event                                                                                                                                                                                                                                                        |
+| -------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `extension-host:messages`  | subscribe | Each message of main to a frame, as `{ "frame", "channel", "args": <value> }`. When the subscription ends, all frames close.                                                                                                                                            |
+| `extension-host:open`      | request   | `{ "frame" }`. Starts a frame, and closes one that runs under the id. Answers `platform`, `arch`, `resourcesPath`, `cwd` and `env`, with the few variables that the host reads.                                                                                         |
+| `extension-host:close`     | request   | `{ "frame" }`.                                                                                                                                                                                                                                                          |
+| `extension-host:post`      | request   | `{ "frame", "posts": [{ "seq", "kind", "channel", "args" }] }`. `kind` is `listen`, `unlisten` or `send`. A `seq` that main has seen is skipped.                                                                                                                        |
+| `extension-host:invoke`    | request   | `{ "frame", "channel", "args": <value> }`. Calls the handler of `ipcMain.handle`.                                                                                                                                                                                       |
+| `extension-host:sync`      | request   | `{ "frame", "before": [<post>], "channel", "args": <value> }`. Takes the posts, calls the listeners of `ipcMain.on` and answers the `returnValue` of the event.                                                                                                         |
+| `extension-host:part`      | request   | `{ "frame", "parts": "<id>", "index", "data" }`. One part of a value that a later request names.                                                                                                                                                                        |
+| `extension-host:take-part` | request   | `{ "frame", "parts": "<id>", "index" }`. Answers one part of a value of main. The last one ends it.                                                                                                                                                                     |
+| `extension-host:read-file` | request   | `{ "url", "offset" }`. Answers `status`, `contentType`, `size` and up to 4 MiB of `data` as base64, for a `freelens-app:` URL from the bundle of the extension host, and for a `freelens-extension:` URL from the folder of an enabled extension. Nothing else is read. |
+
+The event of a handler is a stand-in. Its `sender.send` and `reply` go to the
+root frame. `processId` is always -1, and `frameId` is a number of the frame in
+main only.
+
 To add a channel of the native bridge, register an injectable of
 `nativeBridgeChannelInjectionToken`.
 

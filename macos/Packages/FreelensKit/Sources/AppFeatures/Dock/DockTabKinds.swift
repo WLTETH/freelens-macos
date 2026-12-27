@@ -12,6 +12,7 @@ enum DockTabKinds {
     [
       NodeDrainDockTab.kind(),
       TerminalDockTab.tabKind(),
-    ]
+      LogsDockTab.tabKind(),
+    ] + EditorTabs.kinds()
   }
 }
