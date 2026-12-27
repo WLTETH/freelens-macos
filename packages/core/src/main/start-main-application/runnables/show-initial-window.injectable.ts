@@ -9,6 +9,7 @@ import { getInjectable } from "@ogre-tools/injectable";
 import shouldStartHiddenInjectable from "../../electron-app/features/should-start-hidden.injectable";
 import openDeepLinkInjectable from "../../protocol-handler/lens-protocol-router-main/open-deep-link-for-url/open-deep-link.injectable";
 import commandLineArgumentsInjectable from "../../utils/command-line-arguments.injectable";
+import isHeadlessSidecarInjectable from "../headless-sidecar/is-headless-sidecar.injectable";
 import createFirstApplicationWindowInjectable from "../lens-window/application-window/create-first-application-window.injectable";
 import splashWindowInjectable from "../lens-window/splash-window/splash-window.injectable";
 
@@ -20,7 +21,8 @@ const showInitialWindowInjectable = getInjectable({
   instantiate: (di) => ({
     run: async () => {
       const shouldStartHidden = di.inject(shouldStartHiddenInjectable);
-      const shouldStartWindow = !shouldStartHidden;
+      const isHeadlessSidecar = di.inject(isHeadlessSidecarInjectable);
+      const shouldStartWindow = !shouldStartHidden && !isHeadlessSidecar;
       const createFirstApplicationWindow = di.inject(createFirstApplicationWindowInjectable);
       const splashWindow = di.inject(splashWindowInjectable);
       const openDeepLink = di.inject(openDeepLinkInjectable);

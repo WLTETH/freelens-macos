@@ -33,6 +33,7 @@ import { registerInjectables as registerKubeToolsInjectables } from "./kube-tool
 import { registerInjectables as registerKubeconfigManagerInjectables } from "./kubeconfig-manager/register-injectables";
 import { registerInjectables as registerKubectlInjectables } from "./kubectl/register-injectables";
 import { registerInjectables as registerLoggerInjectables } from "./logger/register-injectables";
+import { registerInjectables as registerNativeBridgeInjectables } from "./native-bridge/register-injectables";
 import { registerInjectables as registerNavigateToRouteInjectables } from "./navigate-to-route/register-injectables";
 import { registerInjectables as registerNavigateToUrlInjectables } from "./navigate-to-url/register-injectables";
 import { registerInjectables as registerPathInjectables } from "./path/register-injectables";
@@ -191,6 +192,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
   }
   try {
     registerLoggerInjectables(di);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    registerNativeBridgeInjectables(di);
   } catch (e) {
     /* Ignore duplicate registration */
   }

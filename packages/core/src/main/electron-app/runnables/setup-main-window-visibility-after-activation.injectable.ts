@@ -7,6 +7,7 @@
 import { onLoadOfApplicationInjectionToken } from "@freelensapp/application";
 import { loggerInjectionToken } from "@freelensapp/logger";
 import { getInjectable } from "@ogre-tools/injectable";
+import isHeadlessSidecarInjectable from "../../start-main-application/headless-sidecar/is-headless-sidecar.injectable";
 import showApplicationWindowInjectable from "../../start-main-application/lens-window/show-application-window.injectable";
 import electronAppInjectable from "../electron-app.injectable";
 
@@ -15,6 +16,10 @@ const setupMainWindowVisibilityAfterActivationInjectable = getInjectable({
 
   instantiate: (di) => ({
     run: () => {
+      if (di.inject(isHeadlessSidecarInjectable)) {
+        return;
+      }
+
       const app = di.inject(electronAppInjectable);
       const showApplicationWindow = di.inject(showApplicationWindowInjectable);
       const logger = di.inject(loggerInjectionToken);

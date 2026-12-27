@@ -28,13 +28,14 @@
 // exceed Node's default heap; run with NODE_OPTIONS=--max-old-space-size=8192
 // if the build aborts with an out-of-memory error.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/postcss";
 import react from "@vitejs/plugin-react";
 import { defineConfig, externalizeDepsPlugin } from "electron-vite";
+import { build, type CSSOptions } from "vite";
 import { standardDecorators } from "../scripts/vite-plugin-standard-decorators.mjs";
 
 const require = createRequire(import.meta.url);
@@ -622,6 +623,116 @@ function rendererBuildBasePlugin(base: string) {
   };
 }
 
+const rendererCss: CSSOptions = {
+  // D11: port the Tailwind PostCSS plugin from the old webpack pipeline
+  // (packages/core/webpack/renderer.ts ran sass-loader -> postcss-loader
+  // with @tailwindcss/postcss -> css-loader). Vite handles the sass step
+  // via sass-embedded on its own, but the PostCSS plugin must be
+  // registered explicitly; without it the `@import "tailwindcss"`,
+  // `@config` and `@apply` directives used across the core SCSS are left
+  // unprocessed and Tailwind utilities emit no CSS.
+  postcss: {
+    plugins: [tailwindcss()],
+  },
+  // D11: preserve CSS Modules scoped names; code accesses kebab-case
+  // keys, so no localsConvention. auto: /\.module\./ is Vite's default.
+  modules: { generateScopedName: "[name]__[local]--[hash:base64:5]" },
+};
+
+// The extension host of the native macOS app (src/extension-host), a web page
+// in WebKit, where there is no Node and no Electron. It is a build of its own
+// that starts when the one of the renderer ends, so the output of the renderer
+// is the same with and without it. It goes to static/build/extension-host,
+// from where the sidecar serves it at the root of the origin of the page.
+const extensionHostDir = resolve(root, "src/extension-host");
+
+// In the bundle of the extension host, the modules of src/extension-host/node
+// stand in for `electron` and for the Node builtins that the renderer still
+// imports. Any other builtin fails the build: move the work to main, or use
+// what a web page has.
+function extensionHostNodePlugin() {
+  const electronModule = "\0extension-host:electron";
+  const provided = ["ipcRenderer", "shell", "webFrame"];
+
+  return {
+    name: "freelens:extension-host-node",
+    enforce: "pre" as const,
+    resolveId(id: string, importer: string | undefined) {
+      if (id === "electron") {
+        return electronModule;
+      }
+
+      if (!nodeBuiltins.has(id)) {
+        return null;
+      }
+
+      const module = resolve(extensionHostDir, "node", `${id.replace(/^node:/, "")}.ts`);
+
+      if (!existsSync(module)) {
+        throw new Error(`The extension host has no "${id}", which ${importer && repositoryPathOf(importer)} imports`);
+      }
+
+      return module;
+    },
+    load(id: string) {
+      if (id !== electronModule) {
+        return null;
+      }
+
+      return [
+        `export { default, ${provided.join(", ")} } from ${JSON.stringify(resolve(extensionHostDir, "node/electron.ts"))};`,
+        ...electronApiNames
+          .filter((name) => !provided.includes(name))
+          .map((name) => `export const ${name} = undefined;`),
+      ].join("\n");
+    },
+    generateBundle(
+      _options: unknown,
+      bundle: Record<string, { type: string; imports?: string[]; exports?: string[] }>,
+    ) {
+      const relay = bundle["relay.js"];
+
+      // The native app runs it as a classic script.
+      if (relay && (relay.imports?.length || relay.exports?.length)) {
+        throw new Error("src/extension-host/relay.ts must not import or export anything");
+      }
+    },
+  };
+}
+
+function extensionHostBuildPlugin() {
+  return {
+    name: "freelens:extension-host-build",
+    apply: "build" as const,
+    async closeBundle() {
+      const globals = resolve(extensionHostDir, "node/globals.ts");
+
+      await build({
+        configFile: false,
+        mode: nodeEnv,
+        root: extensionHostDir,
+        base: "/",
+        plugins: [standardDecorators(), react(), extensionHostNodePlugin(), monacoModulesLeftOutPlugin()],
+        define: { global: "globalThis", "process.env.NODE_ENV": JSON.stringify(nodeEnv), "process.env": "process.env" },
+        css: rendererCss,
+        worker: { format: "es", plugins: () => [extensionHostNodePlugin()] },
+        build: {
+          outDir: resolve(buildDir, "extension-host"),
+          emptyOutDir: true,
+          target: "safari26",
+          minify: false,
+          sourcemap: true,
+          rolldownOptions: {
+            input: { index: resolve(extensionHostDir, "index.html"), relay: resolve(extensionHostDir, "relay.ts") },
+            transform: { inject: { process: [globals, "process"], Buffer: [globals, "Buffer"] } },
+            output: { entryFileNames: ({ name }) => (name === "relay" ? "relay.js" : "assets/[name]-[hash].js") },
+          },
+        },
+      });
+    },
+  };
+}
+
 export default defineConfig({
   main: {
     plugins: [
@@ -647,10 +758,17 @@ export default defineConfig({
       sourcemap: true,
       // D2/D3 (Phase 3): ESM main output; `"type": "module"` in package.json
       // makes Electron load the emitted static/build/main.js as ESM.
-      lib: { entry: resolve(root, "src/main/index.ts"), formats: ["es"] },
+      //
+      // sidecar.js is the headless sidecar of the native macOS app
+      // (src/sidecar/index.ts). It imports main.js, so main.js stays the same
+      // bundle with or without it.
+      lib: {
+        entry: { main: resolve(root, "src/main/index.ts"), sidecar: resolve(root, "src/sidecar/index.ts") },
+        formats: ["es"],
+      },
       rollupOptions: {
         output: {
-          entryFileNames: "main.js",
+          entryFileNames: "[name].js",
           // The fault-signal guard has to run before any dependency listens to
           // the fault signals (src/common/fault-signal-guard.ts). An ES module
           // evaluates its imports before its own body, and the bundle keeps
@@ -662,6 +780,13 @@ export default defineConfig({
               {
                 name: "fault-signal-guard",
                 test: /[\\/]src[\\/]common[\\/](install-)?fault-signal-guard\.ts$/,
+              },
+              // The headless flag has to be set before main.js runs, for the
+              // same reason: inlined into sidecar.js, it would run after the
+              // import of main.js.
+              {
+                name: "mark-headless-sidecar",
+                test: /[\\/]src[\\/]sidecar[\\/]mark-headless-sidecar\.ts$/,
               },
             ],
           },
@@ -680,6 +805,7 @@ export default defineConfig({
       runtimeRequireExternalsPlugin("verify"),
       rendererBuildBasePlugin("/build/"),
       monacoModulesLeftOutPlugin(),
+      extensionHostBuildPlugin(),
     ],
     server: {
       // Same serving architecture as the webpack dev server it replaces: the
@@ -697,21 +823,7 @@ export default defineConfig({
         port: devServerPort,
       },
     },
-    css: {
-      // D11: port the Tailwind PostCSS plugin from the old webpack pipeline
-      // (packages/core/webpack/renderer.ts ran sass-loader -> postcss-loader
-      // with @tailwindcss/postcss -> css-loader). Vite handles the sass step
-      // via sass-embedded on its own, but the PostCSS plugin must be
-      // registered explicitly; without it the `@import "tailwindcss"`,
-      // `@config` and `@apply` directives used across the core SCSS are left
-      // unprocessed and Tailwind utilities emit no CSS.
-      postcss: {
-        plugins: [tailwindcss()],
-      },
-      // D11: preserve CSS Modules scoped names; code accesses kebab-case
-      // keys, so no localsConvention. auto: /\.module\./ is Vite's default.
-      modules: { generateScopedName: "[name]__[local]--[hash:base64:5]" },
-    },
+    css: rendererCss,
     worker: {
       // Monaco workers are instantiated as module workers (verified working
       // in the Electron renderer, see #1718). Reapply the runtime-require

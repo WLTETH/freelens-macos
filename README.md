@@ -1,3 +1,15 @@
+# Freelens MacOS - WIP
+
+```sh
+git checkout init-dev
+```
+```sh
+xcodebuild -project macos/Freelens.xcodeproj -scheme Freelens -configuration Debug -derivedDataPath build/macos build
+```
+```sh
+open build/macos/Build/Products/Debug/Freelens.app
+```
+
 # Freelens
 
 [![Home](https://img.shields.io/badge/%F0%9F%8F%A0-freelens.app-02a7a0)](https://freelens.app)

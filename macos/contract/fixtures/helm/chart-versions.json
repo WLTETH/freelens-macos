@@ -1,0 +1,30 @@
+{
+  "channel": "helm:chart-versions",
+  "request": { "repo": "bitnami", "chart": "nginx" },
+  "response": {
+    "callWasSuccessful": true,
+    "response": [
+      {
+        "apiVersion": "v2",
+        "name": "nginx",
+        "version": "18.2.4",
+        "appVersion": "1.27.2",
+        "created": "1730368200000",
+        "description": "NGINX Open Source is a web server",
+        "home": "https://bitnami.com",
+        "keywords": ["nginx", "http", "web"],
+        "maintainers": [{ "name": "Broadcom, Inc.", "email": "support@example.com" }],
+        "repo": "bitnami"
+      },
+      {
+        "apiVersion": "v2",
+        "name": "nginx",
+        "version": "18.2.3",
+        "appVersion": "1.27.2",
+        "created": "1730200000000",
+        "repo": "bitnami",
+        "deprecated": true
+      }
+    ]
+  }
+}

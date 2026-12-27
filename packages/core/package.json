@@ -22,6 +22,8 @@
     "./package.json": "./package.json",
     "./main": "./src/main/library.ts",
     "./renderer": "./src/renderer/library.ts",
+    "./extension-host": "./src/renderer/extension-host/library.ts",
+    "./extension-host/protocol": "./src/common/extension-host/library.ts",
     "./styles": "./src/renderer/components/app.scss",
     "./template.html": "./src/renderer/template.html",
     "./vars.scss": "./src/renderer/components/vars.scss",

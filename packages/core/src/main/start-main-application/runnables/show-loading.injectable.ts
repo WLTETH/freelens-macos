@@ -7,6 +7,7 @@
 import { onLoadOfApplicationInjectionToken } from "@freelensapp/application";
 import { getInjectable } from "@ogre-tools/injectable";
 import shouldStartHiddenInjectable from "../../electron-app/features/should-start-hidden.injectable";
+import isHeadlessSidecarInjectable from "../headless-sidecar/is-headless-sidecar.injectable";
 import splashWindowInjectable from "../lens-window/splash-window/splash-window.injectable";
 
 const showLoadingInjectable = getInjectable({
@@ -15,7 +16,8 @@ const showLoadingInjectable = getInjectable({
   instantiate: (di) => ({
     run: async () => {
       const shouldStartHidden = di.inject(shouldStartHiddenInjectable);
-      const shouldShowLoadingWindow = !shouldStartHidden;
+      const isHeadlessSidecar = di.inject(isHeadlessSidecarInjectable);
+      const shouldShowLoadingWindow = !shouldStartHidden && !isHeadlessSidecar;
       const splashWindow = di.inject(splashWindowInjectable);
 
       if (shouldShowLoadingWindow) {
