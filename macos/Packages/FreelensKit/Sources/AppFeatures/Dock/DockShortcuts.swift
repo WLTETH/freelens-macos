@@ -24,6 +24,13 @@ enum DockShortcut: Equatable {
   }
 }
 
+/// A view with the focus that takes some keys of the dock for itself, as xterm stops the keys it
+/// handles.
+@MainActor
+protocol DockKeyClaiming: NSView {
+  func claims(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool
+}
+
 extension DockStore {
   /// Runs a shortcut, and returns `false` when the dock does not take it.
   @discardableResult
@@ -116,6 +123,11 @@ struct DockEventProbe: NSViewRepresentable {
       case .keyDown:
         guard window.attachedSheet == nil, let shortcut = DockShortcut.match(keyCode: event.keyCode, flags: event.modifierFlags)
         else { return false }
+        if let claiming = window.firstResponder as? any DockKeyClaiming,
+          claiming.claims(keyCode: event.keyCode, flags: event.modifierFlags)
+        {
+          return false
+        }
         if let responder { store.isFocused = holds(responder) }
         return store.perform(shortcut)
       case .otherMouseUp:

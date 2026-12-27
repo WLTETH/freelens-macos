@@ -81,6 +81,7 @@ struct PodDetailsSection: View {
       Text(pod.statusMessage)
         .foregroundStyle(PodDisplay.tone(forStatus: pod.statusMessage).map { AnyShapeStyle($0.text) } ?? AnyShapeStyle(.primary))
     }
+    .podDebugSheet()
     if !schedulerName.isEmpty, schedulerName != "default-scheduler" {
       DetailRow("Scheduler", value: schedulerName)
     }

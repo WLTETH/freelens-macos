@@ -85,6 +85,18 @@ import Testing
     #expect(context.session.detailsLink == nil)
   }
 
+  @Test func offersDebugOnceTheDockSetsItAndGreysItOutWithTheReason() {
+    let context = context()
+    context.actions.debug = { _, _ in }
+    let scheduled = PodFixtures.pod(
+      "web", spec: ["nodeName": "n1", "containers": [PodFixtures.container("a")]], status: ["phase": "Running"])
+    let item = PodsResources.menuItems(scheduled, context: context).first
+    #expect(item?.title == "Debug..." && item?.isDisabled == false && item?.help == "Debug pod")
+    let done = PodFixtures.pod("done", spec: ["containers": [PodFixtures.container("a")]], status: ["phase": "Failed"])
+    let greyed = PodsResources.menuItems(done, context: context).first
+    #expect(greyed?.isDisabled == true && greyed?.help == "This pod is terminating or has finished.")
+  }
+
   @Test func addsEditOnceTheDockSetsIt() {
     let context = context()
     context.actions.edit = { _ in }
