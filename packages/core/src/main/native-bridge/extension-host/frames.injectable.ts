@@ -122,6 +122,13 @@ const extensionHostFramesInjectable = getInjectable({
         throw new Error("The arguments are not a list");
       }
 
+      // Spreading a sparse array would expand every hole into an argument.
+      for (let index = 0; index < args.length; index++) {
+        if (!Object.hasOwn(args, index)) {
+          throw new Error("The argument list has holes");
+        }
+      }
+
       return args;
     };
 

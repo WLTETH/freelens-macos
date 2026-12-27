@@ -194,8 +194,8 @@ Each item below names the contract section, what the contract says today, what t
 - **Today.** Extension renderer code runs in the document of the root frame or of `<clusterId>.renderer.freelens.app`. `localStorage`, `sessionStorage`, IndexedDB and cookies belong to that origin, in Electron's profile.
 - **macOS host.** The documents of the frame contexts come from a custom scheme served by a `WKURLSchemeHandler`. The host keeps one origin for the root context and one per cluster, so the separation between clusters stays. Web storage is in a `WKWebsiteDataStore` per frame context.
 - **Forced.** `location.origin` has another value. IndexedDB, Cache Storage and cookies that an extension wrote in Electron's profile start empty.
-- **Avoidable, recommended.** The sidecar reads the `localStorage` of each Electron origin from Electron's profile once, and the host writes it into the matching frame context before the first extension loads. `sessionStorage` lasts for one session in both hosts, so nothing is lost there.
-- **Effect.** Data in `Common.Store.ExtensionStore`, `Credentials` and `getExtensionFileFolder()` stays, because main keeps it. With the copy, `localStorage` stays too.
+- **Web storage.** Electron uses a dynamically allocated proxy port, so its origin can change between launches. The macOS host starts with empty `localStorage` and `sessionStorage`.
+- **Effect.** Data in `Common.Store.ExtensionStore`, `Credentials` and `getExtensionFileFolder()` stays, because main keeps it.
 - **Document change.** Add a macOS host note to "Delivery" that names the document origins of the macOS host. Add to the migration guide, for both hosts: keep state in `ExtensionStore`, not in web storage.
 - **Secure context.** WebKit treats a page of a custom scheme that has a host, such as `freelens-app://renderer.freelens.app/`, as a secure context: `isSecureContext` is true, and `crypto.randomUUID`, `crypto.subtle` and `navigator.clipboard` exist. `localStorage`, IndexedDB, `history.pushState` and `import()` work on such a page too. So the documents of the frame contexts use the custom scheme, and no loopback listener is needed.
 
@@ -273,7 +273,7 @@ Each change applies to the macOS host only. The Electron app keeps today's contr
 | CC-3 | migration guide | IPC values go through an encoding and are split into frames.                                                | avoidable; recommended: structured-clone encoding, no change       |
 | CC-4 | migration guide | The `Main.Ipc.handle` event is a stand-in, with no real `senderFrame`, `processId` or `frameId`.            | forced; `sender.send` kept (recommended)                           |
 | CC-5 | C9              | Navigation goes to the native router.                                                                       | avoidable; recommended: mirror the route into `history`, no change |
-| CC-6 | C4, Delivery    | New document origins. IndexedDB, Cache Storage and cookies start empty.                                     | forced in part; `localStorage` copied (recommended)                |
+| CC-6 | C4, Delivery    | New document origins. IndexedDB, Cache Storage and cookies start empty.                                     | `localStorage` also starts empty                |
 | CC-7 | C6              | `kubeObjectMenuItems` in a native `NSMenu` show text and icon only.                                         | native `NSMenu`, text and icon only                                |
 | CC-8 | C4              | In main, Electron APIs that need a window have no host window.                                              | forced                                                             |
 | CC-9 | C4, C10         | Document-wide key and click events see only extension content. Host layout classes are not in the document. | forced                                                             |

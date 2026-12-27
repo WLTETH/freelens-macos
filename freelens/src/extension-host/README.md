@@ -50,6 +50,18 @@ The last two need the header that `start` names, with its random value, and an
 `Origin` that is missing or is the one of the frame. Refuse everything else,
 `OPTIONS` included.
 
+The document applies the Electron script and image restrictions before loading
+the host module. Monaco workers can use same-origin or blob URLs. Extensions
+can embed HTTPS pages. Cluster contexts have separate web views. Keep the
+native relay and privileged scheme requests restricted to the main frame.
+
+## Native UI integration
+
+The native app must present notifications, confirmation dialogs and the
+command overlay. It must also host extension dock tabs and route terminal
+`sendCommand` calls to the selected session. Loading the bundle alone does
+not provide these controls.
+
 ## Start
 
 1. The app subscribes to `extension-host:messages` once, before any frame

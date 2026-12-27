@@ -86,6 +86,17 @@ describe("the channels of the extension host", () => {
   });
 
   describe("invoke", () => {
+    it("rejects holes in the argument list before calling the handler", async () => {
+      const handler = vi.fn();
+
+      invokeHandlers.set("some-channel", handler);
+
+      expect(await invoke("some-channel", { text: '["a",2,0,1,"extra",2]' })).toEqual({
+        error: "Error: The argument list has holes",
+      });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
     it("calls the handler with the values and answers its value", async () => {
       const handler = vi.fn((_event: unknown, map: Map<string, Date>) => new Set([map.get("a")]));
 

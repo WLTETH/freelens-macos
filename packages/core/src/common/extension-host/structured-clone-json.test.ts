@@ -113,7 +113,10 @@ describe("structured clone as JSON", () => {
     expect(() => encodeStructuredClone({ value })).toThrow(expect.objectContaining({ name: "DataCloneError" }));
   });
 
-  it.each(["{}", '["?"]', '["#",0]', '["v","Function","AA=="]'])("refuses the text %s", (text) => {
-    expect(() => decodeStructuredClone(text)).toThrow(TypeError);
-  });
+  it.each(["{}", '["?"]', '["#",0]', '["#","__proto__"]', '["a",1,0,["#","0"]]', '["v","Function","AA=="]'])(
+    "refuses the text %s",
+    (text) => {
+      expect(() => decodeStructuredClone(text)).toThrow(TypeError);
+    },
+  );
 });

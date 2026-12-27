@@ -159,7 +159,7 @@ export function decodeStructuredClone(text: string): unknown {
       case "b":
         return BigInt(first);
       case "#":
-        if (!(first in seen)) {
+        if (!Number.isInteger(first) || first < 0 || first >= seen.length) {
           throw new TypeError("Not a structured clone text");
         }
 
