@@ -191,6 +191,21 @@ private func ordered(_ json: String) throws -> KubeOrderedValue {
     return (server, model)
   }
 
+  @Test func sortRespectsManagedFieldsVisibility() async throws {
+    let server = Server { _ in Self.widget }
+    let model = EditResourceModel(
+      selfLink: "/apis/x.io/v1/namespaces/d/widgets/w", draft: nil, resources: server.resources)
+    await model.load()
+    model.setSortKeys(true)
+    model.setShowsManagedFields(true)
+    model.setSortKeys(false)
+    #expect(model.text.contains("managedFields"))
+    model.setSortKeys(true)
+    model.setShowsManagedFields(false)
+    model.setSortKeys(false)
+    #expect(!model.text.contains("managedFields"))
+  }
+
   @Test func sortShowsTheSavedObjectAfterASave() async throws {
     let (_, model) = await edited()
     model.setSortKeys(true)

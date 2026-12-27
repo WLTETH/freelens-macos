@@ -267,6 +267,7 @@ final class EditResourceModel {
 
   /// The "Managed Fields" box.
   func setShowsManagedFields(_ value: Bool) {
+    savedUnsorted = nil
     showsManagedFields = value
     guard var object = try? YAMLCodec.load(text), var metadata = object["metadata"] else { return }
     if value {
@@ -279,7 +280,14 @@ final class EditResourceModel {
     // The box alone is no change of the object, so the start moves with the text.
     let untouched = text == firstDraft
     let next = dump(object, sorted: sortKeys)
-    if untouched { firstDraft = next }
+    if untouched {
+      firstDraft = next
+      // Sort rebuilds an unedited document from this object, including after a save.
+      if var original = resource["metadata"] {
+        original.set("managedFields", metadata["managedFields"])
+        resource.set("metadata", original)
+      }
+    }
     edit(next)
   }
 
