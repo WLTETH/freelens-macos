@@ -273,7 +273,7 @@ Each change applies to the macOS host only. The Electron app keeps today's contr
 | CC-3 | migration guide | IPC values go through an encoding and are split into frames.                                                | avoidable; recommended: structured-clone encoding, no change       |
 | CC-4 | migration guide | The `Main.Ipc.handle` event is a stand-in, with no real `senderFrame`, `processId` or `frameId`.            | forced; `sender.send` kept (recommended)                           |
 | CC-5 | C9              | Navigation goes to the native router.                                                                       | avoidable; recommended: mirror the route into `history`, no change |
-| CC-6 | C4, Delivery    | New document origins. IndexedDB, Cache Storage and cookies start empty.                                     | `localStorage` also starts empty                |
+| CC-6 | C4, Delivery    | New document origins. `localStorage`, IndexedDB, Cache Storage and cookies start empty.                     | forced in part                                                     |
 | CC-7 | C6              | `kubeObjectMenuItems` in a native `NSMenu` show text and icon only.                                         | native `NSMenu`, text and icon only                                |
 | CC-8 | C4              | In main, Electron APIs that need a window have no host window.                                              | forced                                                             |
 | CC-9 | C4, C10         | Document-wide key and click events see only extension content. Host layout classes are not in the document. | forced                                                             |
