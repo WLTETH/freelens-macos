@@ -80,9 +80,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     guard let supervisor = shell.supervisor else { return .terminateNow }
-    // Quit only once the sidecar, with its proxies and port forwards, has exited.
-    supervisor.stopBeforeQuit {
-      await MainActor.run { NSApp.reply(toApplicationShouldTerminate: true) }
+    Task {
+      // What the dock tabs still have to write goes through the sidecar, so it goes first.
+      await DockWrites.flush(within: .seconds(2))
+      // Quit only once the sidecar, with its proxies and port forwards, has exited.
+      supervisor.stopBeforeQuit {
+        await MainActor.run { NSApp.reply(toApplicationShouldTerminate: true) }
+      }
     }
     return .terminateLater
   }

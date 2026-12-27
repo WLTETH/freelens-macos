@@ -109,6 +109,7 @@ struct HelmReleaseDetailsView: View {
           .accessibilityIdentifier("helm-release-values-error")
       }
       HelmValuesEditor(text: $model.values)
+        .disabled(!model.hasLoadedValues)
         .frame(minHeight: 228)
         .opacity(model.isLoadingValues ? 0.5 : 1)
       Button {

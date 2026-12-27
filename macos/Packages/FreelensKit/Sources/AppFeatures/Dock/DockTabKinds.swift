@@ -11,6 +11,7 @@ enum DockTabKinds {
   static var all: [DockTabKind] {
     [
       NodeDrainDockTab.kind(),
-    ]
+      LogsDockTab.tabKind(),
+    ] + EditorTabs.kinds()
   }
 }
