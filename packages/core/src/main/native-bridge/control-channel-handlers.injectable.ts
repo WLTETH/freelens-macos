@@ -16,6 +16,7 @@ import { ChannelNotFoundError } from "./control-server";
 import ipcMainInvokeHandlersInjectable from "./ipc-main-invoke-handlers.injectable";
 import { nativeBridgeChannelInjectionToken } from "./native-bridge-channel-injection-token";
 import sentMessageTapInjectable from "./sent-message-tap.injectable";
+import subscriptionListenersInjectable, { type IpcListener } from "./subscription-listeners.injectable";
 
 import type { ControlChannelHandlers } from "./control-server";
 import type { JsonValue } from "./protocol";
@@ -35,8 +36,6 @@ const eventWithoutSender = {
  * the elements of the payload when it is an array, or else the payload alone.
  */
 const argumentsOf = (payload: JsonValue): unknown[] => (Array.isArray(payload) ? payload : [payload]);
-
-type IpcListener = (...args: any[]) => void;
 
 /**
  * Forwards the control channel of the native app to the channels of main.
@@ -62,8 +61,7 @@ const controlChannelHandlersInjectable = getInjectable({
     const invokeHandlers = di.inject(ipcMainInvokeHandlersInjectable);
     const ipcMain = di.inject(ipcMainInjectionToken);
     const sentMessages = di.inject(sentMessageTapInjectable);
-    // The listeners of the subscriptions, which a message from the app skips.
-    const subscriptionListeners = new WeakSet<IpcListener>();
+    const subscriptionListeners = di.inject(subscriptionListenersInjectable);
 
     const nativeBridgeChannel = (channel: string) => nativeBridgeChannels.get().find(({ id }) => id === channel);
 

@@ -1,0 +1,102 @@
+[
+  {
+    "type": "ready"
+  },
+  {
+    "type": "registrations",
+    "registrations": []
+  },
+  {
+    "type": "registrations",
+    "registrations": [
+      {
+        "id": "freelens-fixture-extension:statusBarItems:0",
+        "extension": {
+          "id": "freelens-fixture-extension",
+          "name": "freelens-fixture-extension",
+          "sanitizedId": "freelens-fixture-extension"
+        },
+        "components": ["Item"],
+        "callbacks": [],
+        "field": "statusBarItems",
+        "data": {
+          "position": "right",
+          "visible": true
+        }
+      },
+      {
+        "id": "freelens-fixture-extension:kubeObjectDetailItems:0",
+        "extension": {
+          "id": "freelens-fixture-extension",
+          "name": "freelens-fixture-extension",
+          "sanitizedId": "freelens-fixture-extension"
+        },
+        "components": ["Details"],
+        "callbacks": [],
+        "field": "kubeObjectDetailItems",
+        "data": {
+          "kind": "FixtureExample",
+          "apiVersions": ["fixture.freelens.app/v1alpha1"],
+          "orderNumber": 250,
+          "visible": true
+        }
+      },
+      {
+        "id": "freelens-fixture-extension:kubeObjectMenuItems:0",
+        "extension": {
+          "id": "freelens-fixture-extension",
+          "name": "freelens-fixture-extension",
+          "sanitizedId": "freelens-fixture-extension"
+        },
+        "components": ["MenuItem"],
+        "callbacks": [],
+        "field": "kubeObjectMenuItems",
+        "data": {
+          "kind": "FixtureExample",
+          "apiVersions": ["fixture.freelens.app/v1alpha1"],
+          "visible": true
+        }
+      },
+      {
+        "id": "freelens-fixture-extension:customResources:0",
+        "extension": {
+          "id": "freelens-fixture-extension",
+          "name": "freelens-fixture-extension",
+          "sanitizedId": "freelens-fixture-extension"
+        },
+        "components": [],
+        "callbacks": [],
+        "field": "customResources",
+        "data": {
+          "resources": [
+            {
+              "group": "fixture.freelens.app",
+              "plural": "fixtureexamples"
+            }
+          ],
+          "enabled": true
+        }
+      },
+      {
+        "id": "freelens-fixture-extension:customResourceColumns:0",
+        "extension": {
+          "id": "freelens-fixture-extension",
+          "name": "freelens-fixture-extension",
+          "sanitizedId": "freelens-fixture-extension"
+        },
+        "components": ["Title"],
+        "callbacks": [],
+        "field": "customResourceColumns",
+        "data": {
+          "kind": "FixtureExample",
+          "apiVersions": ["fixture.freelens.app/v1alpha1"],
+          "columns": {
+            "Title": "rendered",
+            "Active": "hidden"
+          },
+          "enabled": true
+        }
+      }
+    ]
+  }
+]

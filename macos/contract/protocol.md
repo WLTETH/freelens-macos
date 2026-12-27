@@ -2,6 +2,8 @@
 
 Version 1. The Swift app and the sidecar (the headless Electron main process) use this protocol. The types are in `packages/core/src/main/native-bridge/protocol.ts`. The sample frames are in `macos/contract/fixtures/`. The TypeScript tests and the Swift tests decode the same files.
 
+The messages between the app and the web views of the extension host are not part of this protocol. `freelens/src/extension-host/README.md` describes them, and `macos/contract/extension-host/` has their samples.
+
 ## Channels
 
 - Control channel: a WebSocket on `127.0.0.1`. It carries request channels, message channels and subscriptions.

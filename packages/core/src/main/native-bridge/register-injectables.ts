@@ -10,6 +10,7 @@ import applicationMenuChannelInjectable from "./application-menu-channel.injecta
 import applicationMenuClickChannelInjectable from "./application-menu-click-channel.injectable";
 import catalogEntitiesChannelInjectable from "./catalog-entities-channel.injectable";
 import controlChannelHandlersInjectable from "./control-channel-handlers.injectable";
+import { registerInjectables as registerExtensionHostInjectables } from "./extension-host/register-injectables";
 import { registerInjectables as registerHelmInjectables } from "./helm/register-injectables";
 import ipcMainInvokeHandlersInjectable from "./ipc-main-invoke-handlers.injectable";
 import killSidecarGroupInjectable from "./kill-sidecar-group.injectable";
@@ -23,6 +24,7 @@ import startNativeBridgeInjectable from "./start-native-bridge.injectable";
 import startSidecarWatchdogInjectable from "./start-sidecar-watchdog.injectable";
 import stopNativeBridgeInjectable from "./stop-native-bridge.injectable";
 import stopShellSessionsInjectable from "./stop-shell-sessions.injectable";
+import subscriptionListenersInjectable from "./subscription-listeners.injectable";
 import tapSentMessagesInjectable from "./tap-sent-messages.injectable";
 import trayMenuChannelInjectable from "./tray-menu-channel.injectable";
 import trayMenuClickChannelInjectable from "./tray-menu-click-channel.injectable";
@@ -112,6 +114,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
     /* Ignore duplicate registration */
   }
   try {
+    di.register(subscriptionListenersInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
     di.register(tapSentMessagesInjectable);
   } catch (e) {
     /* Ignore duplicate registration */
@@ -128,6 +135,11 @@ export function registerInjectables(di: DiContainerForInjection): void {
   }
   try {
     di.register(writePipeHandshakeInjectable);
+  } catch (e) {
+    /* Ignore duplicate registration */
+  }
+  try {
+    registerExtensionHostInjectables(di);
   } catch (e) {
     /* Ignore duplicate registration */
   }

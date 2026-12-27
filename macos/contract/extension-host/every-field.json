@@ -1,0 +1,369 @@
+[
+  {
+    "type": "registrations",
+    "registrations": [
+      {
+        "id": "every-field:globalPages:page",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Page"],
+        "callbacks": [],
+        "field": "globalPages",
+        "data": {
+          "path": "/extension/every-field/page",
+          "enabled": true
+        }
+      },
+      {
+        "id": "every-field:clusterPages:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Page"],
+        "callbacks": [],
+        "field": "clusterPages",
+        "data": {
+          "path": "/extension/every-field",
+          "enabled": true
+        }
+      },
+      {
+        "id": "every-field:clusterPageMenus:menu",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Title", "Icon"],
+        "callbacks": [],
+        "field": "clusterPageMenus",
+        "data": {
+          "id": "sidebar-item-every-field-menu",
+          "parentId": null,
+          "path": "/extension/every-field",
+          "title": "Menu",
+          "orderNumber": 9999,
+          "orderKey": "sidebar-item-every-field",
+          "orderNumberInBlock": 9999,
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:clusterPageMenus:child",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Title"],
+        "callbacks": [],
+        "field": "clusterPageMenus",
+        "data": {
+          "id": "sidebar-item-every-field-child",
+          "parentId": "sidebar-item-every-field-menu",
+          "path": "/extension/every-field/page",
+          "title": null,
+          "orderNumber": 5,
+          "orderKey": null,
+          "orderNumberInBlock": null,
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:clusterFrameComponents:component",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": [],
+        "callbacks": [],
+        "field": "clusterFrameComponents",
+        "data": {
+          "id": "component",
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:appPreferences:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Input", "Hint"],
+        "callbacks": [],
+        "field": "appPreferences",
+        "data": {
+          "id": null,
+          "title": "Preference",
+          "tab": null
+        }
+      },
+      {
+        "id": "every-field:appPreferenceTabs:tab",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": [],
+        "callbacks": [],
+        "field": "appPreferenceTabs",
+        "data": {
+          "id": "tab",
+          "title": "Tab",
+          "orderNumber": 100,
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:entitySettings:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["View"],
+        "callbacks": [],
+        "field": "entitySettings",
+        "data": {
+          "id": "settings",
+          "title": "Settings",
+          "group": "Extensions",
+          "kind": "KubernetesCluster",
+          "apiVersions": ["entity.k8slens.dev/v1alpha1"],
+          "source": null,
+          "orderNumber": 50
+        }
+      },
+      {
+        "id": "every-field:statusBarItems:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Item"],
+        "callbacks": [],
+        "field": "statusBarItems",
+        "data": {
+          "position": "right",
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:topBarItems:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Item"],
+        "callbacks": [],
+        "field": "topBarItems",
+        "data": {}
+      },
+      {
+        "id": "every-field:kubeObjectDetailItems:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Details"],
+        "callbacks": [],
+        "field": "kubeObjectDetailItems",
+        "data": {
+          "kind": "Pod",
+          "apiVersions": ["v1"],
+          "orderNumber": 290,
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:kubeObjectMenuItems:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["MenuItem"],
+        "callbacks": [],
+        "field": "kubeObjectMenuItems",
+        "data": {
+          "kind": "Pod",
+          "apiVersions": ["v1"],
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:kubeObjectHandlers:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": [],
+        "callbacks": [],
+        "field": "kubeObjectHandlers",
+        "data": {
+          "kind": "Pod",
+          "apiVersions": ["v1"]
+        }
+      },
+      {
+        "id": "every-field:kubeWorkloadsOverviewItems:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Details"],
+        "callbacks": [],
+        "field": "kubeWorkloadsOverviewItems",
+        "data": {
+          "orderNumber": 40.5,
+          "visible": true
+        }
+      },
+      {
+        "id": "every-field:commands:command",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": [],
+        "callbacks": ["action"],
+        "field": "commands",
+        "data": {
+          "id": "command",
+          "title": "Command",
+          "scope": null,
+          "isActive": true
+        }
+      },
+      {
+        "id": "every-field:welcomeMenus:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": [],
+        "callbacks": ["click"],
+        "field": "welcomeMenus",
+        "data": {
+          "title": "Welcome",
+          "icon": "home"
+        }
+      },
+      {
+        "id": "every-field:catalogEntityDetailItems:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Details"],
+        "callbacks": [],
+        "field": "catalogEntityDetailItems",
+        "data": {
+          "kind": "KubernetesCluster",
+          "apiVersions": ["entity.k8slens.dev/v1alpha1"],
+          "orderNumber": 50
+        }
+      },
+      {
+        "id": "every-field:additionalCategoryColumns:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Cell"],
+        "callbacks": [],
+        "field": "additionalCategoryColumns",
+        "data": {
+          "id": "column",
+          "group": "entity.k8slens.dev",
+          "kind": "KubernetesCluster",
+          "title": "Column",
+          "priority": 50,
+          "sortable": true,
+          "searchable": true,
+          "cells": [
+            {
+              "entityId": "some-cluster",
+              "sort": ["some cluster"],
+              "search": ["some cluster", "x"]
+            }
+          ]
+        }
+      },
+      {
+        "id": "every-field:customCategoryViews:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["View"],
+        "callbacks": [],
+        "field": "customCategoryViews",
+        "data": {
+          "group": "entity.k8slens.dev",
+          "kind": "KubernetesCluster",
+          "priority": 10,
+          "before": true
+        }
+      },
+      {
+        "id": "every-field:customResources:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": [],
+        "callbacks": [],
+        "field": "customResources",
+        "data": {
+          "resources": [
+            {
+              "group": "example.com",
+              "plural": "examples"
+            }
+          ],
+          "enabled": true
+        }
+      },
+      {
+        "id": "every-field:customResourceColumns:0",
+        "extension": {
+          "id": "every-field",
+          "name": "every-field",
+          "sanitizedId": "every-field"
+        },
+        "components": ["Shown"],
+        "callbacks": [],
+        "field": "customResourceColumns",
+        "data": {
+          "kind": "Example",
+          "apiVersions": ["example.com/v1"],
+          "columns": {
+            "Shown": "rendered",
+            "Hidden": "hidden"
+          },
+          "enabled": true
+        }
+      }
+    ]
+  }
+]
